@@ -14,11 +14,8 @@ public class Record {
     }
 
     public static Record buildRecord(Long key, String value) {
-        /* TODO:
-            - calcular tamanho do valor, em bytes
-            - criar registro com seus dados
-         */
-        return null;
+        int valueSize = value.getBytes().length;
+        return new Record(key, valueSize, value);
     }
 
     public RecordStatus getStatus() {
