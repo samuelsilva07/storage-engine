@@ -7,17 +7,14 @@ import java.util.Map;
 public record Operation (
         Long id,
         String type,
-        Record record,
-        long key
+        long key,
+        String value
 ) {
+    // construtor para operações de PUT: construtor padrão (all args)
+
     // construtor para operações de GET/DELETE
     public Operation(Long id, String type, Long key) {
-        this(id, type, null, key);
-    }
-
-    // construtor para operações de PUT
-    public Operation(Long id, String type, Long key, String value) {
-        this(id, type, Record.buildRecord(key, value), key);
+        this(id, type, key, null);
     }
 
     public static Operation getFromJson(Map<String, Object> operationMap) {
