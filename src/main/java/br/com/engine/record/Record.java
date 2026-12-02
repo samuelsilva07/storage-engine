@@ -45,4 +45,6 @@ public class Record {
     public void setValue(String value) {
         this.value = value;
     }
+
+    // TODO: implementar buildFromJson
 }

@@ -35,6 +35,7 @@ public class DiskManager implements IDiskManager {
 		}
 	}
 
+
 	@Override
 	public Long put(Record record, Long address) throws IOException {
 		delete(address);
