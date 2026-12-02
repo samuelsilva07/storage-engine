@@ -1,6 +1,5 @@
 package br.com.engine.operation;
 
-import br.com.engine.record.Record;
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
 
@@ -13,15 +12,14 @@ public record Operation (
         Long key,
         String value
 ) {
+    private static Gson JSON_PARSER = new Gson();
+    private static Type MAP_TYPE = new TypeToken<Map<String, Object>>() {}.getType();
     // construtor para operações de PUT: construtor padrão (all args)
 
     // construtor para operações de GET/DELETE: value = null
 
     private static Map<String, Object> buildOperationMap(String operationJson) {
-        Gson jsonParser = new Gson();
-
-        Type mapType = new TypeToken<Map<String, Object>>() {}.getType();
-        return jsonParser.fromJson(operationJson, mapType);
+        return JSON_PARSER.fromJson(operationJson, MAP_TYPE);
     }
 
     public static Operation getFromJson(String operationJson) {
@@ -32,7 +30,7 @@ public record Operation (
         Long key = ((Number) operationMap.get("key")).longValue();
         String value = (op.equals("put"))
                 ? operationMap.get("value").toString()
-                : null;
+                : null; // Operações de get/delete
         return new Operation(id, op, key, value);
     }
 }
