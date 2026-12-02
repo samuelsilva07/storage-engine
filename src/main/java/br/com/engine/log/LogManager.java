@@ -8,6 +8,7 @@ import java.io.*;
 import java.lang.reflect.Type;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.stream.Stream;
 
 public class LogManager implements ILogManager {
     private String logFileName;
@@ -33,34 +34,38 @@ public class LogManager implements ILogManager {
 
     // TODO: alterar com o objetivo de reconstruir o arquivo principal
     public Operation getOperation(Long id) {
+        String operationJson = null;
         try (BufferedReader reader = new BufferedReader(
                 new FileReader(this.logFileName, StandardCharsets.UTF_8)
         )) {
-            String operationJson = reader.lines()
-                                    .skip(id - 1)
-                                    .findFirst()
-                                    .get();
-            Map<String, Object> operationMap = buildOperationMap(operationJson);
-            return Operation.getFromJson(operationMap);
+            operationJson = reader.lines()
+                    .skip(id - 1)
+                    .findFirst()
+                    .get();
         } catch (IOException e) {
             System.out.println("ERROR: " + e.getMessage());
             e.printStackTrace();
         }
-        return null;
+
+        return Operation.getFromJson(operationJson);
     }
 
     public List<Operation> getOperation(Long id, Long lastId) {
+        List<Operation> operations = null;
         try (BufferedReader reader = new BufferedReader(
                 new FileReader(this.logFileName)
         )) {
-            List<Operation> operations = new ArrayList<>();
-            // TODO: implementar o salto de id linhas e ler até a linha lastId
-            return operations;
+            operations = reader.lines()
+                    .skip(id - 1)
+                    .limit(lastId - id - 1)
+                    .map(operation ->
+                            Operation.getFromJson(operation))
+                    .toList();
         } catch (IOException e) {
             System.out.println("ERROR: " + e.getMessage());
             e.printStackTrace();
         }
-        return null;
+        return operations;
     }
 /*
     public void removeOldestOperation() {
