@@ -31,14 +31,6 @@ public class LogManager implements ILogManager {
         }
     }
 
-    // TODO: mover o método para a engine / renomear para buildJSON
-    private Map<String, Object> buildOperationMap(String operationJson) {
-        Gson jsonParser = new Gson();
-
-        Type mapType = new TypeToken<Map<String, Object>>() {}.getType();
-        return jsonParser.fromJson(operationJson, mapType);
-    }
-
     // TODO: alterar com o objetivo de reconstruir o arquivo principal
     public Operation getOperation(Long id) {
         try (BufferedReader reader = new BufferedReader(
