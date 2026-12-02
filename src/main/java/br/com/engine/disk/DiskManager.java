@@ -25,28 +25,27 @@ public class DiskManager implements IDiskManager {
 	final File file;
 	RandomAccessFile raf;
 	boolean mapUpToDate = false;
-	long activeBytes=0, inactiveBytes=0;
+	long activeBytes = 0, inactiveBytes = 0;
 	
 	public DiskManager(String folderPath) throws IOException {
 		file = new File(folderPath, "data.dat");
 		raf = new RandomAccessFile(file, "rw");
-		if (raf.length()>0) {
+		if (raf.length() > 0) {
 			compactData();
 		}
 	}
-
 
 	@Override
 	public Long put(Record record, Long address) throws IOException {
 		delete(address);
 		raf.seek(raf.length());
-	    Long newAddress= raf.getFilePointer();
+	    Long newAddress = raf.getFilePointer();
 		
 		raf.writeInt(RecordStatus.ACTIVE.getStatus());
 		raf.writeLong(record.getKey());
 		raf.writeInt(record.getValueSize());
-		raf.write((record.getValue()).getBytes(StandardCharsets.UTF_8));
-		activeBytes += HEADER_SIZE+record.getValueSize();
+		raf.write(record.getValue().getBytes(StandardCharsets.UTF_8));
+		activeBytes += HEADER_SIZE + record.getValueSize();
 		return newAddress;
 	}
 
@@ -112,7 +111,8 @@ public class DiskManager implements IDiskManager {
 	public boolean getMapUpdateStatus() {
 		return mapUpToDate;
 	}
-	
+
+	// TODO: dividir código do método em métodos menores
 	private void compactData() throws IOException {
 		File tempFile = new File(file.getParent(), "dataTemp.dat");
 		try (RandomAccessFile tempRAF = new RandomAccessFile(tempFile, "rw")) {
@@ -128,7 +128,7 @@ public class DiskManager implements IDiskManager {
 						key = raf.readLong();
 						valueSize = readAndValidateValueSize(address, fileSize);
 						if (valueSize == INVALID_SIZE_SENTINEL) {
-						break;
+							break;
 						}
 						byte[] recordData = new byte[valueSize];
 						raf.readFully(recordData);
@@ -136,18 +136,16 @@ public class DiskManager implements IDiskManager {
 						tempRAF.writeLong(key);
 						tempRAF.writeInt(valueSize);
 						tempRAF.write(recordData);
-					}
-					else {
+					} else {
 						raf.seek(address + VALUE_SIZE_OFFSET);
 						valueSize = readAndValidateValueSize(address, fileSize);
 						if (valueSize == INVALID_SIZE_SENTINEL) {
-						break;
+							break;
 						}
 						raf.seek(address + HEADER_SIZE + valueSize);
 					}
 					address = raf.getFilePointer();
-				}
-				catch(EOFException e) {
+				} catch(EOFException e) {
 					break;
 				}
 			}
@@ -156,15 +154,15 @@ public class DiskManager implements IDiskManager {
 		raf.close();
 		try {
 			Files.move(tempFile.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-		}
-		finally {
+		} finally {
 			tempFile.delete();
 			raf = new RandomAccessFile(file, "rw");
 		}
 		mapUpToDate = false;
 		calculateActiveRecordsSize();
 		}
-	
+
+	// TODO: dividir código do método em métodos menores
 	private void calculateActiveRecordsSize() throws IOException {
 		int status, valueSize;
 		Long address = 0L;
@@ -172,7 +170,7 @@ public class DiskManager implements IDiskManager {
 		inactiveBytes = 0;
 		raf.seek(0);
 		long fileSize = raf.length();
-		while (address<fileSize) {
+		while (address < fileSize) {
 			try {
 				status = raf.readInt();
 				raf.seek(address + VALUE_SIZE_OFFSET);
@@ -183,13 +181,11 @@ public class DiskManager implements IDiskManager {
 				raf.seek(address + HEADER_SIZE + valueSize);
 				if (status == RecordStatus.ACTIVE.getStatus()) {
 					activeBytes += HEADER_SIZE+valueSize;
-				}
-				else {
+				} else {
 					inactiveBytes += HEADER_SIZE+valueSize;
 				}
 				address = raf.getFilePointer();
-			}
-			catch (EOFException e) {
+			} catch (EOFException e) {
 				break;
 			}
 		}
