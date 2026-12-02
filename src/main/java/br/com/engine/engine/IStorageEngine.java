@@ -37,5 +37,7 @@ public interface IStorageEngine {
     */
     void delete(String fileOperation);
 
+    void verify();
+
     Map<String, Object> buildJSON(String fileOperation);
 }
