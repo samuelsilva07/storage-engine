@@ -18,9 +18,8 @@ public class LogManager implements ILogManager {
         this.logFileName = logFileName;
     }
 
-    public void addOperation(String operationJson) {
+    public Operation addOperation(String operationJson) {
         operationCount++;
-        Long address;
         try (BufferedWriter writer = new BufferedWriter(
                 new FileWriter(this.logFileName, true)
         )) {
@@ -30,6 +29,7 @@ public class LogManager implements ILogManager {
             System.out.println("ERROR: " + e.getMessage());
             e.printStackTrace();
         }
+        return Operation.getFromJson(operationJson);
     }
 
     // TODO: alterar com o objetivo de reconstruir o arquivo principal
