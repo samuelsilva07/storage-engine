@@ -42,10 +42,10 @@ public class DiskManager implements IDiskManager {
 	    Long newAddress = raf.getFilePointer();
 		
 		raf.writeInt(RecordStatus.ACTIVE.getStatus());
-		raf.writeLong(record.getKey());
-		raf.writeInt(record.getValueSize());
-		raf.write(record.getValue().getBytes(StandardCharsets.UTF_8));
-		activeBytes += HEADER_SIZE + record.getValueSize();
+		raf.writeLong(record.key());
+		raf.writeInt(record.valueSize());
+		raf.write(record.value().getBytes(StandardCharsets.UTF_8));
+		activeBytes += HEADER_SIZE + record.valueSize();
 		return newAddress;
 	}
 
