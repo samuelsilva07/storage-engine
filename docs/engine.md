@@ -52,7 +52,7 @@ Representa a fachada da engine, contendo as operações fornecidas por ela, em c
 
 Tem o papel de controlar o estado dos registros no disco, manipulando o arquivo de forma direta e realizando as operações propriamente ditas.
 
-#### OperationManager
+#### LogManager
 
 Responsável por manter o histórico das operações da engine no disco, para manter a integridade do progresso da engine
 
@@ -75,31 +75,35 @@ Armazena uma operação realizada pela engine, e é essencial para guardar o his
 
 ### Operação PUT
 
-- 1: Usuário informa a chave e o valor do novo registro para a engine
-- 2: LogManager cria o registro da operação e adiciona-o no histórico de operações, com o id, tipo da operação, chave do registro e o valor armazenado
-- 3: DiskManager obtém o registro da operação realizada e adiciona-o no fim do disco, armazenando o seu status (ACTIVE), a sua chave, o tamanho do seu valor e o seu valor correspondente, e retorna o endereço do registro no arquivo
+- 1: Engine recebe uma operação do arquivo JSON Lines
+- 2: LogManager adiciona-a no histórico de operações e retorna um objeto, com o id, tipo da operação, chave do registro e o valor armazenado
+- 3: MapManager verifica se a chave já possui um endereço associado a ela
+  - caso um endereço já exista, a função retorna-o para a engine
+- 4: DiskManager recebe o registro que será adicionado e insere-o no fim do disco, armazenando o seu status (`ACTIVE`), a sua chave, o tamanho do seu valor e o seu valor correspondente, e retorna o endereço do registro no arquivo
   - obs: caso exista um arquivo com a mesma chave, o seu valor no disco deve ser substituído pelo novo valor
-- 4: MapManager recebe a chave e o endereço do registro, para adicioná-los na tabela hash
-- 5: StorageEngine retorna uma resposta em JSON Lines, contendo o id e o status da operação ("ok")
-
-
-### Operação DELETE
-
-- 1: Usuário informa a chave e o valor do novo registro para a engine
-- 2: LogManager cria o registro da operação e adiciona-o no histórico de operações, com o id, tipo da operação e chave do registro
-- 3: MapManager recebe a chave informada e retorna o endereço do registro, através da tabela hash na RAM
-  - obs: caso a chave não esteja armazenada na tabela, ela deve retornar null para a engine
-- 4: DiskManager acessa o endereço do registro e altera o seu status para INACTIVE
-- 5: MapManager retira a chave informada da tabela hash
-- 6: StorageEngine retorna uma resposta em JSON Lines, contendo o id e o status da operação ("ok")
-  - obs: caso a chave não seja encontrada, o status da operação deve receber "not_found"
+- 5: MapManager recebe a chave e o endereço do registro, para adicioná-los na tabela hash 
+- 6: StorageEngine cria uma resposta em JSON Lines, contendo o id e o status da operação (`ok`), e adiciona-a ao arquivo de resposta
 
 ### Operação GET
 
-- 1: Usuário informa a chave e o valor do novo registro para a engine
-- 2: LogManager cria o registro da operação e adiciona-o no histórico de operações, com o id, tipo da operação e chave do registro
+- 1: Engine recebe uma operação do arquivo JSON Lines
+- 2: LogManager adiciona-a no histórico de operações e retorna um objeto, com o id, tipo da operação e chave do registro
 - 3: MapManager recebe a chave informada e retorna o endereço do registro, através da tabela hash na RAM
+  - caso não exista nenhum endereço associado a essa chave, uma exceção é lançada - indicando que o endereço é inválido 
 - 4: DiskManager acessa o endereço do registro e retorna o seu valor, em String
-- 5: StorageEngine retorna uma resposta em JSON Lines, contendo o id, status da operação ("ok") e o valor requisitado
-  - obs: caso a chave não seja encontrada, o status da operação deve receber "not_found", e nenhum valor deve ser retornado
+  - caso o endereço não aponte para um registro, uma exceção é lançada - indicando que o registro não existe
+- 5: StorageEngine retorna uma resposta em JSON Lines, contendo o id, status da operação (`ok`) e o valor requisitado, e adiciona-a ao arquivo de resposta 
+  - obs: caso a chave não seja encontrada, o status da operação deve receber `not_found`, e nenhum valor deve ser retornado
+
+### Operação DELETE
+
+- 1: Engine recebe uma operação do arquivo JSON Lines e converte-a para um objeto JSON
+- 2: LogManager adiciona-a no histórico de operações e retorna um objeto, com o id, tipo da operação e chave do registro
+- 3: MapManager recebe a chave informada e retorna o endereço do registro, através da tabela hash na RAM
+  - caso não exista nenhum endereço associado a essa chave, uma exceção é lançada - indicando que o endereço é inválido
+- 4: DiskManager acessa o endereço do registro e altera o seu status para INACTIVE
+  - caso o endereço não aponte para um registro, uma exceção é lançada - indicando que o registro não existe
+- 5: MapManager retira a chave informada da tabela hash
+- 6: StorageEngine retorna uma resposta em JSON Lines, contendo o id e o status da operação ("ok")
+  - obs: caso a chave não seja encontrada, o status da operação deve receber `not_found`
 
