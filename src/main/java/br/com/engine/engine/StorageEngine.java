@@ -27,7 +27,8 @@ public class StorageEngine implements IStorageEngine {
     @Override
     public void put(String fileOperation) {
         Operation operation = logManager.addOperation(fileOperation);
-        Long address = mapManager.getAddress(operation.key());
+        Long address = (operation.id() == 1) ? 0L : mapManager.getAddress(operation.key());
+
         Record record = Record.buildRecord(
                 operation.key(),
                 operation.value()
@@ -39,8 +40,7 @@ public class StorageEngine implements IStorageEngine {
             System.out.println("ERRO: houve um problema ao acessar o arquivo em disco.");   // TODO: adicionar mensagem descritiva
         }
 
-        if (address >= 0 && address != newAddress)
-            mapManager.putAddress(record.key(), newAddress);
+        if (address != newAddress) mapManager.putAddress(record.key(), newAddress);
 
         // TODO: definir como adicionar a resposta no arquivo
     }
