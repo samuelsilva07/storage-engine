@@ -25,11 +25,6 @@ public class StorageEngine implements IStorageEngine {
         this.responseManager = responseManager;
     }
 
-    // TODO: criar classe antes da engine para receber as linhas (switch para chamar StorageEngine)
-    private Operation startOperation(String fileOperation) {
-        operationIsFinished = false;
-        return logManager.addOperation(fileOperation);
-    }
 
     private void finishOperation(long id) {
         if (operationIsFinished) responseManager.addOk(id);
@@ -43,9 +38,10 @@ public class StorageEngine implements IStorageEngine {
 
     @Override
     public void put(Long key, String value) {
+        operationIsFinished = false;
         Long address = (key == 1) ? 0L : mapManager.getAddress(key);
         Record record = Record.buildRecord(key, value);
-        Long newAddress = -1L;
+        Long newAddress;
 
         try {
             newAddress = diskManager.put(record, address);
@@ -60,7 +56,9 @@ public class StorageEngine implements IStorageEngine {
 
     @Override
     public void get(Long key) {
+        operationIsFinished = false;
         String value = "";
+
         try {
             Long address = mapManager.getAddress(key);
             value = diskManager.get(address);
@@ -78,6 +76,8 @@ public class StorageEngine implements IStorageEngine {
 
     @Override
     public void delete(Long key) {
+        operationIsFinished = false;
+
         try {
             Long address = mapManager.getAddress(key);
             diskManager.delete(address);
@@ -93,6 +93,7 @@ public class StorageEngine implements IStorageEngine {
 
     @Override
     public void verify() {
+        operationIsFinished = false;
         // TODO: implementar!
     }
 }
