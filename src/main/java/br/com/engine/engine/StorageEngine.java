@@ -15,9 +15,8 @@ import java.io.IOException;
 public class StorageEngine implements IStorageEngine {
     private IDiskManager diskManager;
     private IMapManager mapManager;
-    private ILogManager logManager;
     private IResponseManager responseManager;
-    private boolean operationIsFinished = false;
+    private boolean operationSucceed = false;
 
     public StorageEngine(IDiskManager diskManager, IMapManager mapManager, IResponseManager responseManager) {
         this.diskManager = diskManager;
@@ -25,20 +24,19 @@ public class StorageEngine implements IStorageEngine {
         this.responseManager = responseManager;
     }
 
-
-    private void finishOperation(long id) {
-        if (operationIsFinished) responseManager.addOk(id);
-        else responseManager.addNotFound(id);
+    private void finishOperation(long key) {
+        if (operationSucceed) responseManager.addOk(key);
+        else responseManager.addNotFound(key);
     }
 
-    private void finishOperation(long id, String value) {
-        if (operationIsFinished) responseManager.addValue(id, value);
-        else responseManager.addNotFound(id);
+    private void finishOperation(long key, String value) {
+        if (operationSucceed) responseManager.addValue(key, value);
+        else responseManager.addNotFound(key);
     }
 
     @Override
-    public void put(Long key, String value) {
-        operationIsFinished = false;
+    public boolean put(Long key, String value) {
+        operationSucceed = false;
         Long address = (key == 1) ? 0L : mapManager.getAddress(key);
         Record record = Record.buildRecord(key, value);
         Long newAddress;
@@ -46,23 +44,23 @@ public class StorageEngine implements IStorageEngine {
         try {
             newAddress = diskManager.put(record, address);
             mapManager.putAddress(record.key(), newAddress);
-            operationIsFinished = true;
+            operationSucceed = true;
         } catch (IOException e) {
             System.out.println("ERRO: houve um problema ao acessar o arquivo em disco.");   // TODO: adicionar mensagem descritiva
         } finally {
-            finishOperation(key);
+            return operationSucceed;
         }
     }
 
     @Override
-    public void get(Long key) {
-        operationIsFinished = false;
+    public boolean get(Long key) {
+        operationSucceed = false;
         String value = "";
 
         try {
             Long address = mapManager.getAddress(key);
             value = diskManager.get(address);
-            operationIsFinished = true;
+            operationSucceed = true;
         } catch (IOException e) {
             System.out.println("ERRO: houve um problema ao acessar o arquivo em disco.");   // TODO: adicionar mensagem descritiva
         } catch (AddressNotFoundException a) {
@@ -70,30 +68,31 @@ public class StorageEngine implements IStorageEngine {
         } catch (RecordNotFoundException r) {
             System.out.println("ERRO: " + r.getMessage());
         } finally {
-            finishOperation(key, value);
+            return operationSucceed;
         }
     }
 
     @Override
-    public void delete(Long key) {
-        operationIsFinished = false;
+    public boolean delete(Long key) {
+        operationSucceed = false;
 
         try {
             Long address = mapManager.getAddress(key);
             diskManager.delete(address);
-            operationIsFinished = true;
+            operationSucceed = true;
         } catch (IOException e) {
             System.out.println("ERRO: houve um problema ao acessar o arquivo em disco.");   // TODO: adicionar mensagem descritiva
         } catch (AddressNotFoundException a) {
             System.out.println("ERRO: " + a.getMessage());
         } finally {
-            finishOperation(key);
+            return operationSucceed;
         }
     }
 
     @Override
-    public void verify() {
-        operationIsFinished = false;
+    public boolean verify() {
+        operationSucceed = false;
         // TODO: implementar!
+        return operationSucceed;
     }
 }
