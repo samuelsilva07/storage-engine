@@ -39,6 +39,12 @@ public class ResponseManager implements IResponseManager {
         writeLine("{\"id\": " + id + ", \"status\": \"not_found\"}");
     }
 
+    // {"id": 10, "status": "internal_error"}  -> put mal-sucedido
+    @Override
+    public void addInternalError(Long id) {
+        writeLine("{\"id\": " + id + ", \"status\": \"internal_error\"}");
+    }
+
     // {"id": 4, "status": "ok", "records": [{"key": 91, "value": "abc"}]}  -> scan
     @Override
     public void addRecords(Long id, List<Record> records) {
