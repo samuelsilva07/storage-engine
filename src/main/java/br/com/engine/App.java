@@ -13,7 +13,7 @@ public class App {
     private static boolean getFileName() {
         String fileName;
         try (Scanner scanner = new Scanner(System.in)) {
-            System.out.println("Informe o nome do arquivo .jsonl com as operações");
+            System.out.printf("Informe o nome do arquivo .jsonl com as operações: ");
             fileName = scanner.nextLine();
             if (fileName.contains(".jsonl")) {
                 operationFileName = fileName;
@@ -34,10 +34,11 @@ public class App {
             controller = new EngineController();
             while ((operation = reader.readLine()) != null)
                 controller.runOperation(operation);
+            System.out.println("Leitura do arquivo finalizada.");
         } catch (IOException e) {
             System.out.println("ERRO: " + e.getMessage());
         } finally {
-            System.out.println("Leitura do arquivo finalizada.");
+            System.out.println("Fim da execução da engine.");
         }
     }
 
