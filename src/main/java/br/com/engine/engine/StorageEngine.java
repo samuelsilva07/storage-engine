@@ -7,81 +7,92 @@ import br.com.engine.log.ILogManager;
 import br.com.engine.map.IMapManager;
 import br.com.engine.operation.Operation;
 import br.com.engine.record.Record;
+import br.com.engine.response.IResponseManager;
 
 import java.io.File;
 import java.io.IOException;
 
 public class StorageEngine implements IStorageEngine {
-    private File responseFile;          // arquivo .jsonl para os resultados das operações
     private IDiskManager diskManager;
     private IMapManager mapManager;
     private ILogManager logManager;
+    private IResponseManager responseManager;
+    private boolean operationIsFinished = false;
 
-    public StorageEngine(File responseFile, IDiskManager diskManager, IMapManager mapManager, ILogManager logManager) {
-        this.responseFile = responseFile;
+    public StorageEngine(IDiskManager diskManager, IMapManager mapManager, IResponseManager responseManager) {
         this.diskManager = diskManager;
         this.mapManager = mapManager;
-        this.logManager = logManager;
+        this.responseManager = responseManager;
+    }
+
+    // TODO: criar classe antes da engine para receber as linhas (switch para chamar StorageEngine)
+    private Operation startOperation(String fileOperation) {
+        operationIsFinished = false;
+        return logManager.addOperation(fileOperation);
+    }
+
+    private void finishOperation(long id) {
+        if (operationIsFinished) responseManager.addOk(id);
+        else responseManager.addNotFound(id);
+    }
+
+    private void finishOperation(long id, String value) {
+        if (operationIsFinished) responseManager.addValue(id, value);
+        else responseManager.addNotFound(id);
     }
 
     @Override
-    public void put(String fileOperation) {
-        Operation operation = logManager.addOperation(fileOperation);
-        Long address = (operation.id() == 1) ? 0L : mapManager.getAddress(operation.key());
+    public void put(Long key, String value) {
+        Long address = (key == 1) ? 0L : mapManager.getAddress(key);
+        Record record = Record.buildRecord(key, value);
+        Long newAddress = -1L;
 
-        Record record = Record.buildRecord(
-                operation.key(),
-                operation.value()
-        );
-        Long newAddress = Long.MIN_VALUE;
         try {
             newAddress = diskManager.put(record, address);
+            mapManager.putAddress(record.key(), newAddress);
+            operationIsFinished = true;
         } catch (IOException e) {
             System.out.println("ERRO: houve um problema ao acessar o arquivo em disco.");   // TODO: adicionar mensagem descritiva
+        } finally {
+            finishOperation(key);
         }
-
-        if (address != newAddress) mapManager.putAddress(record.key(), newAddress);
-
-        // TODO: definir como adicionar a resposta no arquivo
     }
 
     @Override
-    public void get(String fileOperation) {
-        Operation operation = logManager.addOperation(fileOperation);
+    public void get(Long key) {
         String value = "";
         try {
-            Long address = mapManager.getAddress(operation.key());
+            Long address = mapManager.getAddress(key);
             value = diskManager.get(address);
+            operationIsFinished = true;
         } catch (IOException e) {
             System.out.println("ERRO: houve um problema ao acessar o arquivo em disco.");   // TODO: adicionar mensagem descritiva
         } catch (AddressNotFoundException a) {
             System.out.println("ERRO: " + a.getMessage());
         } catch (RecordNotFoundException r) {
             System.out.println("ERRO: " + r.getMessage());
+        } finally {
+            finishOperation(key, value);
         }
-
-        // TODO: definir como adicionar a resposta no arquivo
     }
 
     @Override
-    public void delete(String fileOperation) {
-        Operation operation = logManager.addOperation(fileOperation);
+    public void delete(Long key) {
         try {
-            Long address = mapManager.getAddress(operation.key());
+            Long address = mapManager.getAddress(key);
             diskManager.delete(address);
+            operationIsFinished = true;
         } catch (IOException e) {
             System.out.println("ERRO: houve um problema ao acessar o arquivo em disco.");   // TODO: adicionar mensagem descritiva
         } catch (AddressNotFoundException a) {
             System.out.println("ERRO: " + a.getMessage());
-        } catch (RecordNotFoundException r) {
-            System.out.println("ERRO: " + r.getMessage());
+        } finally {
+            finishOperation(key);
         }
-
-        // TODO: definir como adicionar a resposta no arquivo
     }
 
     @Override
     public void verify() {
-        // TODO: verificar operação
+        // TODO: implementar!
     }
 }

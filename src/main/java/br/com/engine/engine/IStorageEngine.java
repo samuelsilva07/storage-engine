@@ -2,11 +2,11 @@ package br.com.engine.engine;
 
 public interface IStorageEngine {
 
-    void put(String fileOperation);
+    void put(Long key, String value);
 
-    void get(String fileOperation);
+    void get(Long key);
 
-    void delete(String fileOperation);
+    void delete(Long key);
 
     void verify();
 }
