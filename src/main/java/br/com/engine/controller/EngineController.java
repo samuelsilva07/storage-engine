@@ -1,19 +1,24 @@
 package br.com.engine.controller;
 
 import br.com.engine.engine.IStorageEngine;
+import br.com.engine.engine.StorageEngine;
 import br.com.engine.log.ILogManager;
+import br.com.engine.log.LogManager;
 import br.com.engine.operation.Operation;
 import br.com.engine.response.IResponseManager;
+import br.com.engine.response.ResponseManager;
+
+import java.io.IOException;
 
 public class EngineController implements IEngineController {
     private ILogManager logManager;
     private IStorageEngine storageEngine;
     private IResponseManager responseManager;
 
-    public EngineController(ILogManager logManager, IStorageEngine storageEngine, IResponseManager responseManager) {
-        this.logManager = logManager;
-        this.storageEngine = storageEngine;
-        this.responseManager = responseManager;
+    public EngineController() throws IOException {
+        this.logManager = new LogManager("data/engineLog.jsonl");
+        this.storageEngine = new StorageEngine();
+        this.responseManager = new ResponseManager("data/engineResponse.jsonl");
     }
 
     @Override
