@@ -34,38 +34,20 @@ public class EngineController implements IEngineController {
 
     private void execute(Operation operation) {
         switch (operation.type()) {
-            case "put"      -> {
+            case "put" -> {
                 operationSucceed = storageEngine.put(operation.key(), operation.value()));
-                buildPutResponse(operation.id());
-            }
-            case "get"      -> {
+                responseManager.buildPutResponse(operationSucceed, operation.id());
+            } case "get" -> {
                 String value = storageEngine.get(operation.key());
                 operationSucceed = (value == null);
-                buildGetResponse(operation.id(), value);
-            }
-            case "delete"   -> {
+                responseManager.buildGetResponse(operationSucceed, operation.id(), value);
+            } case "delete" -> {
                 operationSucceed = storageEngine.delete(operation.key());
-                buildPutResponse(operation.id()); }
-            case "verify"   -> {
+                responseManager.buildDeleteResponse(operationSucceed, operation.id());
+            } case "verify" -> {
                 operationSucceed = storageEngine.verify();
-                buildVerifyResponse(operation.id());
+                responseManager.buildVerifyResponse(operationSucceed, operation.id());
             }
         }
-        return false;
-    }
-
-    private void buildPutResponse(Long id) {
-        if (operationSucceed) responseManager.addOk(id);
-        else responseManager.addInternalError(id);
-    }
-
-    private void buildGetResponse(Long id, String value) {
-        if (operationSucceed) responseManager.addValue(id, value);
-        else responseManager.addNotFound(id);
-    }
-
-    private void buildDeleteResponse(Long id) {
-        if (operationSucceed) responseManager.addOk(id);
-        else responseManager.addNotFound(id);
     }
 }
