@@ -9,6 +9,8 @@ import br.com.engine.response.IResponseManager;
 import br.com.engine.response.ResponseManager;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 public class EngineController implements IEngineController {
     private ILogManager logManager;
@@ -16,6 +18,7 @@ public class EngineController implements IEngineController {
     private IResponseManager responseManager;
 
     public EngineController() throws IOException {
+        Files.createDirectories(Path.of("data"));
         this.logManager = new LogManager("data/engineLog.jsonl");
         this.storageEngine = new StorageEngine();
         this.responseManager = new ResponseManager("data/engineResponse.jsonl");

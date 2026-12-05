@@ -38,7 +38,8 @@ public class DiskManager implements IDiskManager {
 	}
 
 	public DiskManager(String folderPath) throws IOException {
-		file = new File(folderPath, "data.dat");
+		file = new File(folderPath, "engineRecords.dat");
+		Files.createDirectories(file.toPath().getParent());
 		raf = new RandomAccessFile(file, "rw");
 		if (raf.length() > 0) {
 			compactData();
