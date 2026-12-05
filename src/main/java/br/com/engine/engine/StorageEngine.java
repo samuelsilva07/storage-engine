@@ -39,7 +39,7 @@ public class StorageEngine implements IStorageEngine {
     }
 
     @Override
-    public boolean get(Long key) {
+    public String get(Long key) {
         operationSucceed = false;
         String value = "";
 
@@ -54,7 +54,7 @@ public class StorageEngine implements IStorageEngine {
         } catch (RecordNotFoundException r) {
             System.out.println("ERRO: " + r.getMessage());
         } finally {
-            return operationSucceed;
+            return (operationSucceed) ? value : null;
         }
     }
 
