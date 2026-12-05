@@ -1,7 +1,6 @@
 package br.com.engine.disk;
 import br.com.engine.record.Record;
 
-import java.io.EOFException;
 import java.io.File;
 import java.io.IOException;
 import java.io.RandomAccessFile;
@@ -15,12 +14,13 @@ import br.com.engine.record.RecordStatus;
 import java.util.HashMap;
 
 public class DiskManager implements IDiskManager {
-	
-    static final int HEADER_SIZE = 16;
-    static final int VALUE_SIZE_OFFSET = 12;
+
     static final int COMPACTION_SIZE_THRESHOLD = 1024*1024*4;
     static final int COMPACTION_TOMBSTONE_RATIO_THRESHOLD = 4;
-	
+	static final int SYNC_MARKER = 0x52454344; //RECD em ascii
+	static final int SYNC_SIZE = Integer.BYTES;
+	static final int HEADER_SIZE = SYNC_SIZE + 1 + Long.BYTES + Integer.BYTES;
+
 	final File file;
 	RandomAccessFile raf;
 	boolean mapUpToDate = false;
@@ -51,55 +51,60 @@ public class DiskManager implements IDiskManager {
 		delete(address);
 		raf.seek(raf.length());
 	    Long newAddress = raf.getFilePointer();
-
-		raf.writeInt(RecordStatus.ACTIVE.getStatus());
-		raf.writeLong(record.key());
-		raf.writeInt(record.valueSize());
-		raf.write(record.value().getBytes(StandardCharsets.UTF_8));
+		byte[] bytes = record.value().getBytes(StandardCharsets.UTF_8);
+		Header header = new Header(newAddress, RecordStatus.ACTIVE.getStatus(), record.key(), bytes.length);
+		writeRecord(raf, header, bytes);
 		activeBytes += HEADER_SIZE + record.valueSize();
 		return newAddress;
 	}
 
 	@Override
 	public String get(Long address) throws IOException {
-		raf.seek(address+VALUE_SIZE_OFFSET);
-		int size = raf.readInt();
-		byte[] bytes = new byte[size];
+		Header header = readHeader(address);
+		if (header == null){
+			return null;
+		}
+		byte[] bytes = new byte[header.valueSize()];
+		raf.seek(address+HEADER_SIZE);
 		raf.readFully(bytes);
 		return new String(bytes, StandardCharsets.UTF_8);
 	}
 
 	@Override
-	public void delete(Long address) throws IOException {
-		if (address == null) {
-			return;
-		}
-		raf.seek(address);
-		if(raf.readInt() != RecordStatus.NOACTIVE.getStatus()) {
-			raf.seek(address);
-			raf.writeInt(RecordStatus.NOACTIVE.getStatus());
-			raf.seek(address+VALUE_SIZE_OFFSET);
-			int size = raf.readInt();
-			inactiveBytes += HEADER_SIZE+size;
-			activeBytes -= HEADER_SIZE+size;
-			if (inactiveBytes * COMPACTION_TOMBSTONE_RATIO_THRESHOLD >= activeBytes + inactiveBytes
-					&& activeBytes + inactiveBytes > COMPACTION_SIZE_THRESHOLD ) { //quando 25% ou mais do arquivo for composto de registros marcados para remoção
+	public boolean delete(Long address) throws IOException {
+		Header header = readHeader(address);
+		if(header != null && header.isActive()) {
+			raf.seek(address + SYNC_SIZE);
+			raf.writeByte(RecordStatus.NOACTIVE.getStatus());
+			inactiveBytes += header.totalSize();
+			activeBytes -= header.totalSize();
+			if (shouldCompact()){
 				compactData();
 			}
+			return true;
 		}
+		return false;
 	}
 
-    private Header readHeader(long address) throws IOException{
-		int status, valueSize;
-		long key;
-		if (address < 0 || address + HEADER_SIZE > raf.length()){
+	private boolean shouldCompact(){
+		//quando 25% ou mais do arquivo for composto de registros marcados para remoção
+		//e o tamanho do arquivo for maior que um tamanho minimo
+        return inactiveBytes * COMPACTION_TOMBSTONE_RATIO_THRESHOLD >= activeBytes + inactiveBytes
+                && activeBytes + inactiveBytes > COMPACTION_SIZE_THRESHOLD;
+    }
+
+    private Header readHeader(Long address) throws IOException{
+		int status, valueSize, syncMark;
+		long key, fileSize = raf.length();
+		if (address == null || address < 0 || address + HEADER_SIZE > fileSize){
 			return null;
 		}
 		raf.seek(address);
-		status = raf.readInt();
+		syncMark = raf.readInt();
+		status = raf.readUnsignedByte();
 		key = raf.readLong();
 		valueSize = raf.readInt();
-		if (address + HEADER_SIZE + valueSize> raf.length()){
+		if (address + HEADER_SIZE + valueSize > fileSize || valueSize < 0 || syncMark != SYNC_MARKER){
 			return null;
 		}
 		return new Header(address, status, key, valueSize);
@@ -119,7 +124,7 @@ public class DiskManager implements IDiskManager {
 		Map<Long, Long> map = new HashMap<>();
 		scan(header -> {
 			if(header.isActive()){
-				map.put(header.key, header.address);
+				map.put(header.key(), header.address());
 			}
 		});
 		mapUpToDate = true;
@@ -131,13 +136,10 @@ public class DiskManager implements IDiskManager {
 	}
 
 	private void copyRecordToFile(Header header, RandomAccessFile output) throws IOException {
-		byte[] recordData = new byte[header.valueSize];
-		raf.seek(header.address + HEADER_SIZE);
+		byte[] recordData = new byte[header.valueSize()];
+		raf.seek(header.address() + HEADER_SIZE);
 		raf.readFully(recordData);
-		output.writeInt(header.status());
-		output.writeLong(header.key());
-		output.writeInt(header.valueSize());
-		output.write(recordData);
+		writeRecord(output, header, recordData);
 	}
 
 	private void compactData() throws IOException {
@@ -159,20 +161,20 @@ public class DiskManager implements IDiskManager {
 			raf = new RandomAccessFile(file, "rw");
 		}
 		mapUpToDate = false;
-		calculateActiveRecordsSize();
-		}
-
-	private void calculateActiveRecordsSize() throws IOException {
-		activeBytes = 0;
+		activeBytes = raf.length();
 		inactiveBytes = 0;
-		scan(header -> {
-			if (header.isActive()) {
-				activeBytes += HEADER_SIZE + header.valueSize;
-			} else {
-				inactiveBytes += HEADER_SIZE + header.valueSize;
-			}
-		});
 	}
+
+	private void writeRecord(RandomAccessFile output, Header header, byte[] recordData) throws IOException {
+		//preferível à um ArrayList para o propósito do verify pois fica no disco e não ocupando memória.
+		output.writeInt(SYNC_MARKER);
+		output.writeByte(header.status());
+		output.writeLong(header.key());
+		output.writeInt(header.valueSize());
+		output.write(recordData);
+	}
+
+	@Override
 	public void close() throws IOException {
 		raf.close();
 	}
