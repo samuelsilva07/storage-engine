@@ -10,7 +10,7 @@ public interface IDiskManager {
 
     Long put(Record record, Long address) throws IOException;
     String get(Long address) throws IOException;
-    void delete(Long address) throws IOException;
+    boolean delete(Long address) throws IOException;
     Map<Long, Long> getActiveRecords() throws IOException;
     public boolean getMapUpdateStatus();
 }

@@ -67,7 +67,7 @@ public class DiskManager implements IDiskManager {
 	}
 
 	@Override
-	public void delete(Long address) throws IOException {
+	public boolean delete(Long address) throws IOException {
 		Header header = readHeader(address);
 		if(header != null && header.isActive()) {
 			raf.seek(address);
@@ -78,7 +78,9 @@ public class DiskManager implements IDiskManager {
 					&& activeBytes + inactiveBytes > COMPACTION_SIZE_THRESHOLD ) { //quando 25% ou mais do arquivo for composto de registros marcados para remoção
 				compactData();
 			}
+			return true;
 		}
+		return false;
 	}
 
     private Header readHeader(Long address) throws IOException{
