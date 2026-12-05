@@ -35,11 +35,11 @@ public class EngineController implements IEngineController {
     private void execute(Operation operation) {
         switch (operation.type()) {
             case "put" -> {
-                operationSucceed = storageEngine.put(operation.key(), operation.value()));
+                operationSucceed = storageEngine.put(operation.key(), operation.value());
                 responseManager.buildPutResponse(operationSucceed, operation.id());
             } case "get" -> {
                 String value = storageEngine.get(operation.key());
-                operationSucceed = (value == null);
+                operationSucceed = (value != null);
                 responseManager.buildGetResponse(operationSucceed, operation.id(), value);
             } case "delete" -> {
                 operationSucceed = storageEngine.delete(operation.key());
