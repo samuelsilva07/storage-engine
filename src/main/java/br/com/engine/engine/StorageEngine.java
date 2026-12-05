@@ -11,8 +11,8 @@ import br.com.engine.record.Record;
 import java.io.IOException;
 
 public class StorageEngine implements IStorageEngine {
-    private IDiskManager diskManager;
-    private IMapManager mapManager;
+    private final IDiskManager diskManager;
+    private final IMapManager mapManager;
     private boolean operationSucceed = false;
 
     public StorageEngine() throws IOException {
