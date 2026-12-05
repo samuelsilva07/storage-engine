@@ -150,20 +150,10 @@ public class DiskManager implements IDiskManager {
 			raf = new RandomAccessFile(file, "rw");
 		}
 		mapUpToDate = false;
-		calculateActiveRecordsSize();
+		activeBytes = raf.length();
+		inactiveBytes = 0;
 		}
 
-	private void calculateActiveRecordsSize() throws IOException {
-		activeBytes = 0;
-		inactiveBytes = 0;
-		scan(header -> {
-			if (header.isActive()) {
-				activeBytes += HEADER_SIZE + header.valueSize;
-			} else {
-				inactiveBytes += HEADER_SIZE + header.valueSize;
-			}
-		});
-	}
 	private void writeRecord(RandomAccessFile output, Header header, byte[] recordData) throws IOException {
 		output.writeInt(header.status());
 		output.writeLong(header.key());
