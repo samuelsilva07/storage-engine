@@ -52,7 +52,7 @@ public class App {
                 String operation;
                 while ((operation = reader.readLine()) != null)
                     controller.runOperation(operation);
-                System.out.println("Leitura do arquivo finalizada.");
+                System.out.println("Leitura do arquivo finalizada. O arquivo de responses está localizado em data/engineResponse.jsonl");
             } catch (IOException e) {
                 System.out.println("ERRO ao acessar o arquivo de operações: " + e.getMessage());
             }
