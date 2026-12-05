@@ -21,33 +21,52 @@ public class ResponseManager implements IResponseManager {
         }
     }
 
-    // {"id": 1, "status": "ok"}  -> put/delete bem-sucedidos
     @Override
-    public void addOk(Long id) {
+    public void buildPutResponse(boolean operationSucceed, Long id) {
+        if (operationSucceed) addOk(id);
+        else addInternalError(id);
+    }
+
+    @Override
+    public void buildGetResponse(boolean operationSucceed, Long id, String value) {
+        if (operationSucceed) addValue(id, value);
+        else addNotFound(id);
+    }
+
+    @Override
+    public void buildDeleteResponse(boolean operationSucceed, Long id) {
+        if (operationSucceed) addOk(id);
+        else addNotFound(id);
+    }
+
+    @Override
+    public void buildVerifyResponse(boolean operationSucceed, Long id) {
+        if (operationSucceed) addOk(id);
+        else addInternalError(id);
+    }
+
+    // {"id": 1, "status": "ok"}  -> put/delete bem-sucedidos
+    private void addOk(Long id) {
         writeLine("{\"id\": " + id + ", \"status\": \"ok\"}");
     }
 
     // {"id": 2, "status": "ok", "value": "abc"}  -> get bem-sucedido
-    @Override
-    public void addValue(Long id, String value) {
+    private void addValue(Long id, String value) {
         writeLine("{\"id\": " + id + ", \"status\": \"ok\", \"value\": " + toJsonString(value) + "}");
     }
 
     // {"id": 10, "status": "not_found"}  -> get/delete de chave inexistente
-    @Override
-    public void addNotFound(Long id) {
+    private void addNotFound(Long id) {
         writeLine("{\"id\": " + id + ", \"status\": \"not_found\"}");
     }
 
     // {"id": 10, "status": "internal_error"}  -> put mal-sucedido
-    @Override
-    public void addInternalError(Long id) {
+    private void addInternalError(Long id) {
         writeLine("{\"id\": " + id + ", \"status\": \"internal_error\"}");
     }
 
     // {"id": 4, "status": "ok", "records": [{"key": 91, "value": "abc"}]}  -> scan
-    @Override
-    public void addRecords(Long id, List<Record> records) {
+    private void addRecords(Long id, List<Record> records) {
         StringBuilder line = new StringBuilder("{\"id\": " + id + ", \"status\": \"ok\", \"records\": [");
         for (int i = 0; i < records.size(); i++) {
             if (i > 0) line.append(", ");

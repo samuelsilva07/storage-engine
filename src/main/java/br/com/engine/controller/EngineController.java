@@ -16,6 +16,7 @@ public class EngineController implements IEngineController {
     private ILogManager logManager;
     private IStorageEngine storageEngine;
     private IResponseManager responseManager;
+    public boolean operationSucceed;
 
     public EngineController() throws IOException {
         Files.createDirectories(Path.of("data"));
@@ -26,28 +27,45 @@ public class EngineController implements IEngineController {
 
     @Override
     public void runOperation(String fileOperation) {
+        operationSucceed = false;
         Operation operation = logManager.addOperation(fileOperation);
-        if (execute(operation)) buildSucessResponse(operation.type(), operation.id(), operation.value());
-        else buildErrorResponse(operation.type(), operation.id());
+        execute(operation);
     }
 
-    private boolean execute(Operation operation) {
+    private void execute(Operation operation) {
         switch (operation.type()) {
-            case "put"      -> { return storageEngine.put(operation.key(), operation.value()); }
-            case "get"      -> { return storageEngine.get(operation.key()); }
-            case "delete"   -> { return storageEngine.delete(operation.key()); }
-            case "verify"   -> { return storageEngine.verify(); }
+            case "put"      -> {
+                operationSucceed = storageEngine.put(operation.key(), operation.value()));
+                buildPutResponse(operation.id());
+            }
+            case "get"      -> {
+                String value = storageEngine.get(operation.key());
+                operationSucceed = (value == null);
+                buildGetResponse(operation.id(), value);
+            }
+            case "delete"   -> {
+                operationSucceed = storageEngine.delete(operation.key());
+                buildPutResponse(operation.id()); }
+            case "verify"   -> {
+                operationSucceed = storageEngine.verify();
+                buildVerifyResponse(operation.id());
+            }
         }
         return false;
     }
 
-    private void buildSucessResponse(String type, Long id, String value) {
-        if (type.equals("get")) responseManager.addValue(id, value);
-        else responseManager.addOk(id);
+    private void buildPutResponse(Long id) {
+        if (operationSucceed) responseManager.addOk(id);
+        else responseManager.addInternalError(id);
     }
 
-    private void buildErrorResponse(String type, Long id) {
-        if (type.equals("put")) responseManager.addInternalError(id);
+    private void buildGetResponse(Long id, String value) {
+        if (operationSucceed) responseManager.addValue(id, value);
+        else responseManager.addNotFound(id);
+    }
+
+    private void buildDeleteResponse(Long id) {
+        if (operationSucceed) responseManager.addOk(id);
         else responseManager.addNotFound(id);
     }
 }
