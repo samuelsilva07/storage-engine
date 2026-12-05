@@ -49,7 +49,7 @@ public class DiskManager implements IDiskManager {
 		delete(address);
 		raf.seek(raf.length());
 	    Long newAddress = raf.getFilePointer();
-		Header header = new Header(newAddress, RecordStatus.ACTIVE.getStatus(), record.key(), record.valueSize());
+		Header header = new Header(newAddress, RecordStatus.ACTIVE.getStatus(), record.key(), record.value().length());
 		writeRecord(raf, header, record.value().getBytes(StandardCharsets.UTF_8));
 		activeBytes += HEADER_SIZE + record.valueSize();
 		return newAddress;
@@ -61,7 +61,8 @@ public class DiskManager implements IDiskManager {
 		if (header == null){
 			return null;
 		}
-		byte[] bytes = new byte[header.valueSize];
+		byte[] bytes = new byte[header.valueSize()];
+		raf.seek(address);
 		raf.readFully(bytes);
 		return new String(bytes, StandardCharsets.UTF_8);
 	}
@@ -72,8 +73,8 @@ public class DiskManager implements IDiskManager {
 		if(header != null && header.isActive()) {
 			raf.seek(address);
 			raf.writeInt(RecordStatus.NOACTIVE.getStatus());
-			inactiveBytes += HEADER_SIZE + header.valueSize;
-			activeBytes -= HEADER_SIZE + header.valueSize;
+			inactiveBytes += HEADER_SIZE + header.valueSize();
+			activeBytes -= HEADER_SIZE + header.valueSize();
 			if (inactiveBytes * COMPACTION_TOMBSTONE_RATIO_THRESHOLD >= activeBytes + inactiveBytes
 					&& activeBytes + inactiveBytes > COMPACTION_SIZE_THRESHOLD ) { //quando 25% ou mais do arquivo for composto de registros marcados para remoção
 				compactData();
@@ -85,15 +86,15 @@ public class DiskManager implements IDiskManager {
 
     private Header readHeader(Long address) throws IOException{
 		int status, valueSize;
-		long key;
-		if (address == null || address < 0 || address + HEADER_SIZE > raf.length()){
+		long key, fileSize = raf.length();
+		if (address == null || address < 0 || address + HEADER_SIZE > fileSize){
 			return null;
 		}
 		raf.seek(address);
 		status = raf.readInt();
 		key = raf.readLong();
 		valueSize = raf.readInt();
-		if (address + HEADER_SIZE + valueSize> raf.length()){
+		if (address + HEADER_SIZE + valueSize > fileSize || valueSize < 0){
 			return null;
 		}
 		return new Header(address, status, key, valueSize);
@@ -113,7 +114,7 @@ public class DiskManager implements IDiskManager {
 		Map<Long, Long> map = new HashMap<>();
 		scan(header -> {
 			if(header.isActive()){
-				map.put(header.key, header.address);
+				map.put(header.key(), header.address());
 			}
 		});
 		mapUpToDate = true;
@@ -125,8 +126,8 @@ public class DiskManager implements IDiskManager {
 	}
 
 	private void copyRecordToFile(Header header, RandomAccessFile output) throws IOException {
-		byte[] recordData = new byte[header.valueSize];
-		raf.seek(header.address + HEADER_SIZE);
+		byte[] recordData = new byte[header.valueSize()];
+		raf.seek(header.address() + HEADER_SIZE);
 		raf.readFully(recordData);
 		writeRecord(output, header, recordData);
 	}
@@ -152,7 +153,7 @@ public class DiskManager implements IDiskManager {
 		mapUpToDate = false;
 		activeBytes = raf.length();
 		inactiveBytes = 0;
-		}
+	}
 
 	private void writeRecord(RandomAccessFile output, Header header, byte[] recordData) throws IOException {
 		output.writeInt(header.status());
@@ -160,7 +161,10 @@ public class DiskManager implements IDiskManager {
 		output.writeInt(header.valueSize());
 		output.write(recordData);
 	}
+	
+	@Override
 	public void close() throws IOException {
 		raf.close();
 	}
+
 }
