@@ -1,7 +1,6 @@
 package br.com.engine.disk;
 import br.com.engine.record.Record;
 
-import java.io.EOFException;
 import java.io.File;
 import java.io.IOException;
 import java.io.RandomAccessFile;
@@ -15,11 +14,13 @@ import br.com.engine.record.RecordStatus;
 import java.util.HashMap;
 
 public class DiskManager implements IDiskManager {
-	
-    static final int HEADER_SIZE = 16;
+
     static final int COMPACTION_SIZE_THRESHOLD = 1024*1024*4;
     static final int COMPACTION_TOMBSTONE_RATIO_THRESHOLD = 4;
-	
+	static final int SYNC_MARKER = 0x52454344; //RECD em ascii
+	static final int SYNC_SIZE = Integer.BYTES;
+	static final int HEADER_SIZE = SYNC_SIZE + 1 + Long.BYTES + Integer.BYTES;
+
 	final File file;
 	RandomAccessFile raf;
 	boolean mapUpToDate = false;
@@ -49,8 +50,9 @@ public class DiskManager implements IDiskManager {
 		delete(address);
 		raf.seek(raf.length());
 	    Long newAddress = raf.getFilePointer();
-		Header header = new Header(newAddress, RecordStatus.ACTIVE.getStatus(), record.key(), record.value().length());
-		writeRecord(raf, header, record.value().getBytes(StandardCharsets.UTF_8));
+		byte[] bytes = record.value().getBytes(StandardCharsets.UTF_8);
+		Header header = new Header(newAddress, RecordStatus.ACTIVE.getStatus(), record.key(), bytes.length);
+		writeRecord(raf, header, bytes);
 		activeBytes += HEADER_SIZE + record.valueSize();
 		return newAddress;
 	}
@@ -62,7 +64,7 @@ public class DiskManager implements IDiskManager {
 			return null;
 		}
 		byte[] bytes = new byte[header.valueSize()];
-		raf.seek(address);
+		raf.seek(address+HEADER_SIZE);
 		raf.readFully(bytes);
 		return new String(bytes, StandardCharsets.UTF_8);
 	}
@@ -71,12 +73,11 @@ public class DiskManager implements IDiskManager {
 	public boolean delete(Long address) throws IOException {
 		Header header = readHeader(address);
 		if(header != null && header.isActive()) {
-			raf.seek(address);
-			raf.writeInt(RecordStatus.NOACTIVE.getStatus());
-			inactiveBytes += HEADER_SIZE + header.valueSize();
-			activeBytes -= HEADER_SIZE + header.valueSize();
-			if (inactiveBytes * COMPACTION_TOMBSTONE_RATIO_THRESHOLD >= activeBytes + inactiveBytes
-					&& activeBytes + inactiveBytes > COMPACTION_SIZE_THRESHOLD ) { //quando 25% ou mais do arquivo for composto de registros marcados para remoção
+			raf.seek(address + SYNC_SIZE);
+			raf.writeByte(RecordStatus.NOACTIVE.getStatus());
+			inactiveBytes += header.totalSize();
+			activeBytes -= header.totalSize();
+			if (shouldCompact()){
 				compactData();
 			}
 			return true;
@@ -84,17 +85,25 @@ public class DiskManager implements IDiskManager {
 		return false;
 	}
 
+	private boolean shouldCompact(){
+		//quando 25% ou mais do arquivo for composto de registros marcados para remoção
+		//e o tamanho do arquivo for maior que um tamanho minimo
+        return inactiveBytes * COMPACTION_TOMBSTONE_RATIO_THRESHOLD >= activeBytes + inactiveBytes
+                && activeBytes + inactiveBytes > COMPACTION_SIZE_THRESHOLD;
+    }
+
     private Header readHeader(Long address) throws IOException{
-		int status, valueSize;
+		int status, valueSize, syncMark;
 		long key, fileSize = raf.length();
 		if (address == null || address < 0 || address + HEADER_SIZE > fileSize){
 			return null;
 		}
 		raf.seek(address);
-		status = raf.readInt();
+		syncMark = raf.readInt();
+		status = raf.readUnsignedByte();
 		key = raf.readLong();
 		valueSize = raf.readInt();
-		if (address + HEADER_SIZE + valueSize > fileSize || valueSize < 0){
+		if (address + HEADER_SIZE + valueSize > fileSize || valueSize < 0 || syncMark != SYNC_MARKER){
 			return null;
 		}
 		return new Header(address, status, key, valueSize);
@@ -156,12 +165,14 @@ public class DiskManager implements IDiskManager {
 	}
 
 	private void writeRecord(RandomAccessFile output, Header header, byte[] recordData) throws IOException {
-		output.writeInt(header.status());
+		//preferível à um ArrayList para o propósito do verify pois fica no disco e não ocupando memória.
+		output.writeInt(SYNC_MARKER);
+		output.writeByte(header.status());
 		output.writeLong(header.key());
 		output.writeInt(header.valueSize());
 		output.write(recordData);
 	}
-	
+
 	@Override
 	public void close() throws IOException {
 		raf.close();
