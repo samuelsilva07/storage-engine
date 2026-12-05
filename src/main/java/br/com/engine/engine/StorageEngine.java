@@ -23,7 +23,7 @@ public class StorageEngine implements IStorageEngine {
     @Override
     public boolean put(Long key, String value) {
         operationSucceed = false;
-        Long address = (key == 1L) ? 0L : mapManager.getAddress(key);
+        Long address = mapManager.getAddress(key);
         Record record = Record.buildRecord(key, value);
         Long newAddress;
 
@@ -65,6 +65,7 @@ public class StorageEngine implements IStorageEngine {
         try {
             Long address = mapManager.getAddress(key);
             diskManager.delete(address);
+            mapManager.removeAddress(key);
             operationSucceed = true;
         } catch (IOException e) {
             System.out.println("ERRO: houve um problema ao acessar o arquivo em disco.");   // TODO: adicionar mensagem descritiva
