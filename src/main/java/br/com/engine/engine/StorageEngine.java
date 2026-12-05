@@ -64,9 +64,8 @@ public class StorageEngine implements IStorageEngine {
 
         try {
             Long address = mapManager.getAddress(key);
-            diskManager.delete(address);
+            operationSucceed = diskManager.delete(address);
             mapManager.removeAddress(key);
-            operationSucceed = true;
         } catch (IOException e) {
             System.out.println("ERRO: houve um problema ao acessar o arquivo em disco.");   // TODO: adicionar mensagem descritiva
         } catch (AddressNotFoundException a) {
