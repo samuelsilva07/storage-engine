@@ -142,11 +142,6 @@ public class DiskManager implements IDiskManager {
 	}
 
 	@Override
-	public boolean diskIsEmpty() {
-		return file.exists() && file.length() == 0;
-	}
-
-	@Override
 	public int verify(List<Long> corrAddr) throws IOException {
 		int[] corruptions = {0};
 		long end = scan(header -> {

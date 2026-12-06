@@ -14,7 +14,6 @@ public interface IDiskManager extends AutoCloseable{
     boolean delete(Long address) throws IOException;
     int verify(List<Long> corrAddr) throws IOException;     //deve retornar a quantidade de registros corrompidos.
     Map<Long, Long> getActiveRecords() throws IOException;
-    boolean diskIsEmpty();
     boolean getMapUpdateStatus();
                                                             // Seus endereços ficam no List
 }
