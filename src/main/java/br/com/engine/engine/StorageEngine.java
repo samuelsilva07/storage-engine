@@ -9,6 +9,7 @@ import br.com.engine.map.MapManager;
 import br.com.engine.record.Record;
 
 import java.io.IOException;
+import java.util.List;
 
 public class StorageEngine implements IStorageEngine {
     private final IDiskManager diskManager;
@@ -78,7 +79,17 @@ public class StorageEngine implements IStorageEngine {
     @Override
     public boolean verify() {
         operationSucceed = false;
-        // TODO: implementar!
-        return operationSucceed;
+        int validAddressAmount = -1;
+
+        try {
+            List<Long> addressList = mapManager.getAddressList();
+            validAddressAmount = diskManager.verify(addressList);;
+        } catch (IOException e) {
+            System.out.println("ERRO: " + e.getMessage());   // TODO: adicionar mensagem descritiva
+        } catch (AddressNotFoundException a) {
+            System.out.println("ERRO: " + a.getMessage());
+        } finally {
+            return (validAddressAmount != 0);
+        }
     }
 }
