@@ -5,7 +5,9 @@ import br.com.engine.exception.AddressNotFoundException;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 public class MapManager implements IMapManager {
@@ -57,6 +59,11 @@ public class MapManager implements IMapManager {
     @Override
     public void setAddressMap(Map<Long, Long> addressMap) {
         this.addressMap = (addressMap != null) ? addressMap : new HashMap<>();
+    }
+
+    @Override
+    public List<Long> getAddressList() {
+        return new ArrayList<>(addressMap.values());
     }
 
     public int size() {
