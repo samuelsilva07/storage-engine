@@ -63,6 +63,7 @@ public class MapManager implements IMapManager {
 
     @Override
     public List<Long> getAddressList() {
+        if (addressMap.isEmpty()) throw new AddressNotFoundException("nenhum endereço foi encontrado");
         return new ArrayList<>(addressMap.values());
     }
 
