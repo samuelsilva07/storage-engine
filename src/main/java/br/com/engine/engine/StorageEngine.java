@@ -25,13 +25,8 @@ public class StorageEngine implements IStorageEngine {
     public boolean put(Long key, String value) {
         operationSucceed = false;
         Long address = (mapManager.containsAddress(key))
-<<<<<<< Updated upstream
-                ? 0L
-                : mapManager.getAddress(key);
-=======
                 ? mapManager.getAddress(key)
                 : null;
->>>>>>> Stashed changes
         Record record = Record.buildRecord(key, value);
         Long newAddress;
 
@@ -54,7 +49,6 @@ public class StorageEngine implements IStorageEngine {
         try {
             Long address = mapManager.getAddress(key);
             value = diskManager.get(address);
-            System.out.println("address = " + address + " | value = " + value);
             operationSucceed = (value != null);
         } catch (IOException e) {
             System.out.println("ERRO: houve um problema ao acessar o arquivo em disco.");   // TODO: adicionar mensagem descritiva
@@ -87,17 +81,17 @@ public class StorageEngine implements IStorageEngine {
     @Override
     public boolean verify() {
         operationSucceed = false;
-        int validAddressAmount = -1;
+        int invalidAddressAmount = -1;
 
         try {
             List<Long> addressList = mapManager.getAddressList();
-            validAddressAmount = diskManager.verify(addressList);;
+            invalidAddressAmount = diskManager.verify(addressList);;
         } catch (IOException e) {
             System.out.println("ERRO: " + e.getMessage());   // TODO: adicionar mensagem descritiva
         } catch (AddressNotFoundException a) {
             System.out.println("ERRO: " + a.getMessage());
         } finally {
-            return (validAddressAmount != 0);
+            return (invalidAddressAmount == 0); // TODO: commit
         }
     }
 }
