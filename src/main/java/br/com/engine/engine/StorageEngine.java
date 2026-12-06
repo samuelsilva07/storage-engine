@@ -24,7 +24,9 @@ public class StorageEngine implements IStorageEngine {
     @Override
     public boolean put(Long key, String value) {
         operationSucceed = false;
-        Long address = mapManager.getAddress(key);
+        Long address = (!mapManager.containsAddress(key))
+                ? 0L
+                : mapManager.getAddress(key);
         Record record = Record.buildRecord(key, value);
         Long newAddress;
 
