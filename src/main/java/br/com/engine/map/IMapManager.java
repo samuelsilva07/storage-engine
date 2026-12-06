@@ -1,6 +1,7 @@
 package br.com.engine.map;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.Map;
 
 public interface IMapManager {
@@ -8,8 +9,9 @@ public interface IMapManager {
 
     void putAddress(Long key, Long address);
     Long getAddress(Long key);
+    boolean containsAddress(Long key);
     void removeAddress(Long key);
-    // TODO: renomear para setAdressMap
-    void setRecordMap(Map<Long, Long> recordMap);
+    void setAddressMap(Map<Long, Long> addressMap);
+    List<Long> getAddressList();
     void loadFromDisk() throws IOException;
 }

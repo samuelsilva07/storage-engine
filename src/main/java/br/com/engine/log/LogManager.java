@@ -26,7 +26,7 @@ public class LogManager implements ILogManager {
             writer.write(operationJson.trim());
             writer.newLine();
         } catch (IOException e) {
-            System.out.println("ERROR: " + e.getMessage());
+            System.out.println("ERRO: " + e.getMessage());
             e.printStackTrace();
         }
         return Operation.getFromJson(operationJson);
@@ -43,7 +43,7 @@ public class LogManager implements ILogManager {
                     .findFirst()
                     .get();
         } catch (IOException e) {
-            System.out.println("ERROR: " + e.getMessage());
+            System.out.println("ERRO: " + e.getMessage());
             e.printStackTrace();
         }
 

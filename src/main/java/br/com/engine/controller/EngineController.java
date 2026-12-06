@@ -13,9 +13,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 public class EngineController implements IEngineController {
-    private ILogManager logManager;
-    private IStorageEngine storageEngine;
-    private IResponseManager responseManager;
+    private final ILogManager logManager;
+    private final IStorageEngine storageEngine;
+    private final IResponseManager responseManager;
     public boolean operationSucceed;
 
     public EngineController() throws IOException {

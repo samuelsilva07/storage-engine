@@ -1,10 +1,13 @@
 package br.com.engine.map;
 
 import br.com.engine.disk.IDiskManager;
+import br.com.engine.exception.AddressNotFoundException;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 public class MapManager implements IMapManager {
@@ -20,7 +23,7 @@ public class MapManager implements IMapManager {
     // monta a tabela com os registros ativos do disco (usado na inicialização)
     @Override
     public void loadFromDisk() throws IOException {
-        setRecordMap(diskManager.getActiveRecords());
+        setAddressMap(diskManager.getActiveRecords());
     }
 
     @Override
@@ -29,11 +32,22 @@ public class MapManager implements IMapManager {
         addressMap.put(key, address);
     }
 
-    // retorna null se a chave não existir (not_found)
+    // lança AddressNotFoundException se a chave não existir (not_found)
     @Override
     public Long getAddress(Long key) {
         syncIfNeeded();
-        return addressMap.get(key);
+        Long address = addressMap.get(key);
+        if (address == null) {
+            throw new AddressNotFoundException("chave " + key + " não possui endereço associado");
+        }
+        return address;
+    }
+
+    // usado no PUT, onde a chave não existir não é erro
+    @Override
+    public boolean containsAddress(Long key) {
+        syncIfNeeded();
+        return addressMap.containsKey(key);
     }
 
     @Override
@@ -43,8 +57,14 @@ public class MapManager implements IMapManager {
     }
 
     @Override
-    public void setRecordMap(Map<Long, Long> recordMap) {
-        this.addressMap = (recordMap != null) ? recordMap : new HashMap<>();
+    public void setAddressMap(Map<Long, Long> addressMap) {
+        this.addressMap = (addressMap != null) ? addressMap : new HashMap<>();
+    }
+
+    @Override
+    public List<Long> getAddressList() {
+        if (addressMap.isEmpty()) throw new AddressNotFoundException("nenhum endereço foi encontrado");
+        return new ArrayList<>(addressMap.values());
     }
 
     public int size() {
