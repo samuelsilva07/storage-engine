@@ -12,8 +12,9 @@ public interface IDiskManager extends AutoCloseable{
     Long put(Record record, Long address) throws IOException;
     String get(Long address) throws IOException;
     boolean delete(Long address) throws IOException;
-    Map<Long, Long> getActiveRecords() throws IOException;
-    boolean getMapUpdateStatus();
     int verify(List<Long> corrAddr) throws IOException;     //deve retornar a quantidade de registros corrompidos.
+    Map<Long, Long> getActiveRecords() throws IOException;
+    boolean diskIsEmpty();
+    boolean getMapUpdateStatus();
                                                             // Seus endereços ficam no List
 }
