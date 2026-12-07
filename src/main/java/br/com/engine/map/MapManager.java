@@ -23,7 +23,7 @@ public class MapManager implements IMapManager {
     // monta a tabela com os registros ativos do disco (usado na inicialização)
     @Override
     public void loadFromDisk() throws IOException {
-        setAddressMap(diskManager.getActiveRecords());
+        setAddressMap(diskManager.makeActiveRecords());
     }
 
     @Override
