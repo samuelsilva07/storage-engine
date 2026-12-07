@@ -102,15 +102,22 @@ public class DiskManager implements IDiskManager {
 		if (bytes.length > MAX_VALUE_SIZE) {
 			throw new IllegalArgumentException("Valor excede " + MAX_VALUE_SIZE + " bytes");
 		}
-		markAsInactive(address);
-		compactIfNeed();
 		raf.seek(raf.length());
 		long newAddress = raf.getFilePointer();
 		Header header = new Header(newAddress, ACTIVE_STATUS,
 				record.key(), bytes.length, getChecksum(record.key(), bytes));
 		writeRecord(raf, header, bytes);
 		raf.getFD().sync();
+		markAsInactive(address);
 		activeBytes += header.totalSize();
+		if (shouldCompact()){
+			try {
+				compactData();
+				newAddress = raf.length() - header.totalSize();
+			} catch (IOException e) {
+				System.out.println("AVISO: put teve sucesso, compactação falhou: " + e.getMessage());
+			}
+		}
 		return newAddress;
 	}
 
@@ -134,7 +141,11 @@ public class DiskManager implements IDiskManager {
 			return false;
 		}
 		raf.getFD().sync();
-		compactIfNeed();
+		try {
+			compactIfNeed();
+		} catch (IOException e) {
+			System.out.println("AVISO: delete teve sucesso, compactação falhou: " + e.getMessage());
+		}
 		return true;
 	}
 
