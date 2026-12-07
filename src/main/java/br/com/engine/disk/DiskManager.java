@@ -248,7 +248,7 @@ public class DiskManager implements IDiskManager {
 
 	private Header readHeader(Long address) throws IOException{
 		long fileSize = raf.length();
-		if (address == null || address < 0 || address + HEADER_SIZE > fileSize){
+		if (address == null || address < 0 || address > fileSize - HEADER_SIZE){
 			return null;
 		}
 		raf.seek(address);
