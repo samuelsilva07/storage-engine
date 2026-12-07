@@ -88,6 +88,7 @@ public class DiskManager implements IDiskManager {
 					throw corruptedTail(end, tail);
 				}
 			}
+			makeAndValidateAddressMap();
 		} catch (IOException | RuntimeException e) {
 			raf.close();
 			throw e;
@@ -162,13 +163,8 @@ public class DiskManager implements IDiskManager {
 	}
 
 	@Override
-	public Map<Long, Long> getActiveRecords() throws IOException  {
-		Map<Long, Long> map = new HashMap<>();
-		scan(header -> {
-			if(header.isActive()){
-				map.put(header.key(), header.address());
-			}
-		});
+	public Map<Long, Long> makeActiveRecords() throws IOException  {
+		Map<Long, Long> map = makeAndValidateAddressMap();
 		mapUpToDate = true;
 		return map;
 	}
@@ -227,6 +223,26 @@ public class DiskManager implements IDiskManager {
 		mapUpToDate = false;
 		activeBytes = raf.length();
 		inactiveBytes = 0;
+	}
+
+	private Map<Long, Long> makeAndValidateAddressMap() throws IOException {
+		Map<Long, Long> map = new HashMap<>();
+		List<Long> zombies = new LinkedList<>();
+		scan(header -> {
+			if(header.isActive()){
+				Long zombieAddress = map.put(header.key(), header.address());
+				if (zombieAddress != null){
+					zombies.add(zombieAddress);
+				}
+			}
+		});
+		if (!zombies.isEmpty()){
+			for(Long address : zombies){
+				markAsInactive(address);
+			}
+			raf.getFD().sync();
+		}
+		return map;
 	}
 
 	//MÉTODOS AUXILIARES
