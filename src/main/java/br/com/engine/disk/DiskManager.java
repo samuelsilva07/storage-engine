@@ -21,6 +21,8 @@ public class DiskManager implements IDiskManager {
 	static final int MAX_VALUE_SIZE = 64 * 1024 * 1024;
 	static final String STORAGE_FILE_NAME = "engineRecords.dat";
 	static final String TEMP_FILE_NAME = "dataTemp.dat";
+	static final int ACTIVE_STATUS = RecordStatus.ACTIVE.getStatus();
+	static final int INACTIVE_STATUS = RecordStatus.NOACTIVE.getStatus();
 
 	static final int SYNC_MARKER_SIZE = Integer.BYTES;
 	static final int STATUS_SIZE = Byte.BYTES;
@@ -47,7 +49,7 @@ public class DiskManager implements IDiskManager {
 	private record Header(long address, int status, long key, int valueSize, long checksum) {
 		int totalSize()   { return HEADER_SIZE + valueSize; }
 		long nextAddress() { return address + totalSize(); }
-		boolean isActive() { return status == RecordStatus.ACTIVE.getStatus(); }
+		boolean isActive() { return status == ACTIVE_STATUS; }
 	}
 
 	@FunctionalInterface
@@ -58,6 +60,15 @@ public class DiskManager implements IDiskManager {
 	//CONSTRUTOR
 	public DiskManager(String folderPath) throws IOException {
 		file = new File(folderPath, STORAGE_FILE_NAME);
+		constructorHelper(false);
+	}
+
+	public DiskManager(String folderPath, boolean truncate) throws IOException {
+		file = new File(folderPath, STORAGE_FILE_NAME);
+		constructorHelper(truncate);
+	}
+
+	private void constructorHelper(boolean truncate) throws IOException {
 		Files.createDirectories(file.toPath().getParent());
 		raf = new RandomAccessFile(file, "rw");
 		try {
@@ -65,9 +76,19 @@ public class DiskManager implements IDiskManager {
 				if (h.isActive()) activeBytes += h.totalSize();
 				else inactiveBytes += h.totalSize();
 			});
-			if (end != raf.length()) {
-				throw new IOException("Arquivo corrompido a partir do byte " + end);
+			long tail = tailBytes(end);
+			if (tail  != 0) {
+				if(truncate){
+					raf.setLength(end);
+					raf.getFD().sync();
+					System.out.println("Cauda corrompida removida: " + tail +
+							" bytes a partir do byte " + end);
+				}
+				else{
+					throw corruptedTail(end, tail);
+				}
 			}
+			makeAndValidateAddressMap();
 		} catch (IOException | RuntimeException e) {
 			raf.close();
 			throw e;
@@ -82,13 +103,22 @@ public class DiskManager implements IDiskManager {
 		if (bytes.length > MAX_VALUE_SIZE) {
 			throw new IllegalArgumentException("Valor excede " + MAX_VALUE_SIZE + " bytes");
 		}
-		delete(address);
 		raf.seek(raf.length());
 		long newAddress = raf.getFilePointer();
-		Header header = new Header(newAddress, RecordStatus.ACTIVE.getStatus(),
+		Header header = new Header(newAddress, ACTIVE_STATUS,
 				record.key(), bytes.length, getChecksum(record.key(), bytes));
 		writeRecord(raf, header, bytes);
+		raf.getFD().sync();
+		markAsInactive(address);
 		activeBytes += header.totalSize();
+		if (shouldCompact()){
+			try {
+				compactData();
+				newAddress = raf.length() - header.totalSize();
+			} catch (IOException e) {
+				System.out.println("AVISO: put teve sucesso, compactação falhou: " + e.getMessage());
+			}
+		}
 		return newAddress;
 	}
 
@@ -99,39 +129,42 @@ public class DiskManager implements IDiskManager {
 		if (header == null || !header.isActive()){
 			return null;
 		}
-		byte[] bytes = new byte[header.valueSize()];
-		raf.seek(address+HEADER_SIZE);
-		raf.readFully(bytes);
+		byte[] bytes = readToByteArray(header);
 		if (!isChecksumValid(bytes, header)){
-			throw new IOException("Checksum mismatch at address " + address);
+			throw new IOException("Discrepância de checksum no endereço " + address);
 		}
 		return new String(bytes, StandardCharsets.UTF_8);
 	}
 
 	@Override
 	public boolean delete(Long address) throws IOException {
-		Header header = readHeader(address);
-		if(header != null && header.isActive()) {
-			raf.seek(address + STATUS_OFFSET);
-			raf.writeByte(RecordStatus.NOACTIVE.getStatus());
-			inactiveBytes += header.totalSize();
-			activeBytes -= header.totalSize();
-			if (shouldCompact()){
-				compactData();
-			}
-			return true;
+		if(!markAsInactive(address)) {
+			return false;
 		}
-		return false;
+		raf.getFD().sync();
+		try {
+			compactIfNeed();
+		} catch (IOException e) {
+			System.out.println("AVISO: delete teve sucesso, compactação falhou: " + e.getMessage());
+		}
+		return true;
+	}
+
+	private boolean markAsInactive(Long address) throws IOException {
+		Header header = readHeader(address);
+		if(header == null || !header.isActive()) {
+			return false;
+		}
+		raf.seek(address + STATUS_OFFSET);
+		raf.writeByte(INACTIVE_STATUS);
+		inactiveBytes += header.totalSize();
+		activeBytes -= header.totalSize();
+		return true;
 	}
 
 	@Override
-	public Map<Long, Long> getActiveRecords() throws IOException  {
-		Map<Long, Long> map = new HashMap<>();
-		scan(header -> {
-			if(header.isActive()){
-				map.put(header.key(), header.address());
-			}
-		});
+	public Map<Long, Long> makeActiveRecords() throws IOException  {
+		Map<Long, Long> map = makeAndValidateAddressMap();
 		mapUpToDate = true;
 		return map;
 	}
@@ -148,17 +181,13 @@ public class DiskManager implements IDiskManager {
 			if(!header.isActive()){
 				return;
 			}
-			raf.seek(header.address() + HEADER_SIZE);
-			byte[] bytes = new byte[header.valueSize()];
-			raf.readFully(bytes);
+			byte[] bytes = readToByteArray(header);
 			if(!isChecksumValid(bytes, header)){
 				corruptions[0]++;
 				corrAddr.add(header.address());
 			}
 		});
-		if (end != raf.length()) {
-			throw new IOException("Arquivo corrompido a partir do byte " + end);
-		}
+		requireCleanEnd(end);
 		return corruptions[0];
 	}
 
@@ -178,9 +207,7 @@ public class DiskManager implements IDiskManager {
 					copyRecordToFile(header, tempRAF);
 				}
 			});
-			if (end != raf.length()) {
-				throw new IOException("Arquivo corrompido a partir do byte " + end);
-			}
+			requireCleanEnd(end);
 			tempRAF.getFD().sync();
 		}
 		catch (IOException | RuntimeException e) {
@@ -196,6 +223,26 @@ public class DiskManager implements IDiskManager {
 		mapUpToDate = false;
 		activeBytes = raf.length();
 		inactiveBytes = 0;
+	}
+
+	private Map<Long, Long> makeAndValidateAddressMap() throws IOException {
+		Map<Long, Long> map = new HashMap<>();
+		List<Long> zombies = new LinkedList<>();
+		scan(header -> {
+			if(header.isActive()){
+				Long zombieAddress = map.put(header.key(), header.address());
+				if (zombieAddress != null){
+					zombies.add(zombieAddress);
+				}
+			}
+		});
+		if (!zombies.isEmpty()){
+			for(Long address : zombies){
+				markAsInactive(address);
+			}
+			raf.getFD().sync();
+		}
+		return map;
 	}
 
 	//MÉTODOS AUXILIARES
@@ -217,7 +264,7 @@ public class DiskManager implements IDiskManager {
 
 	private Header readHeader(Long address) throws IOException{
 		long fileSize = raf.length();
-		if (address == null || address < 0 || address + HEADER_SIZE > fileSize){
+		if (address == null || address < 0 || address > fileSize - HEADER_SIZE){
 			return null;
 		}
 		raf.seek(address);
@@ -230,9 +277,8 @@ public class DiskManager implements IDiskManager {
 		long key = byteBuffer.getLong();
 		int valueSize = byteBuffer.getInt();
 		long checksum = byteBuffer.getInt() & 0xFFFFFFFFL;
-		if (valueSize < 0  || valueSize > MAX_VALUE_SIZE ||
-				address + HEADER_SIZE + valueSize > fileSize || !Arrays.equals(syncMark, SYNC_MARKER) ||
-				!(status == RecordStatus.NOACTIVE.getStatus() || status == RecordStatus.ACTIVE.getStatus())){
+		if (valueSize < 0  || valueSize > MAX_VALUE_SIZE || address + HEADER_SIZE + valueSize > fileSize ||
+				!Arrays.equals(syncMark, SYNC_MARKER) || !(isValidStatus(status))){
 			return null;
 		}
 		return new Header(address, status, key, valueSize, checksum);
@@ -249,9 +295,7 @@ public class DiskManager implements IDiskManager {
 	}
 
 	private void copyRecordToFile(Header header, RandomAccessFile output) throws IOException {
-		byte[] recordData = new byte[header.valueSize()];
-		raf.seek(header.address() + HEADER_SIZE);
-		raf.readFully(recordData);
+		byte[] recordData = readToByteArray(header);
 		if (!isChecksumValid(recordData, header)) {
 			throw new IOException("Registro corrompido em " + header.address());
 		}
@@ -272,6 +316,37 @@ public class DiskManager implements IDiskManager {
 
 	private boolean isChecksumValid(byte[] data, Header header){
 		return getChecksum(header.key(), data) == header.checksum();
+	}
+
+	private long tailBytes(long end) throws IOException {
+		return raf.length() - end;
+	}
+
+	private IOException corruptedTail(long end, long tail) {
+		return new IOException("Arquivo corrompido a partir do byte " + end + ". "
+				+ tail + " bytes afetados.");
+	}
+
+	private void requireCleanEnd(long end) throws IOException {
+		long tail = tailBytes(end);
+		if (tail != 0) throw corruptedTail(end, tail);
+	}
+
+	private byte[] readToByteArray(Header header) throws IOException {
+		raf.seek(header.address() + HEADER_SIZE);
+		byte[] bytes = new byte[header.valueSize()];
+		raf.readFully(bytes);
+		return bytes;
+	}
+
+	private void compactIfNeed() throws IOException {
+		if (shouldCompact()){
+			compactData();
+		}
+	}
+
+	private boolean isValidStatus(int status){
+		return status == INACTIVE_STATUS || status == ACTIVE_STATUS;
 	}
 
 }

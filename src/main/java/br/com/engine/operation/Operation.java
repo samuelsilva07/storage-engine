@@ -27,7 +27,9 @@ public record Operation (
 
         Long id = ((Number) operationMap.get("id")).longValue();
         String op = operationMap.get("op").toString();
-        Long key = ((Number) operationMap.get("key")).longValue();
+        Long key = (op.equals("verify"))
+                ? null  // operação verify não possui chave associada
+                : ((Number) operationMap.get("key")).longValue();
         String value = (op.equals("put"))
                 ? operationMap.get("value").toString()
                 : null; // Operações de get/delete

@@ -12,7 +12,7 @@ public interface IDiskManager extends AutoCloseable{
     Long put(Record record, Long address) throws IOException;
     String get(Long address) throws IOException;
     boolean delete(Long address) throws IOException;
-    Map<Long, Long> getActiveRecords() throws IOException;
+    Map<Long, Long> makeActiveRecords() throws IOException;
     boolean getMapUpdateStatus();
     int verify(List<Long> corrAddr) throws IOException;     //deve retornar a quantidade de registros corrompidos.
                                                             // Seus endereços ficam no List
