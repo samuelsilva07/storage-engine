@@ -24,7 +24,7 @@ public class ResponseManager implements IResponseManager {
     @Override
     public void buildPutResponse(boolean operationSucceed, Long id) {
         if (operationSucceed) addOk(id);
-        else addInternalError(id);
+        else addInternalError(id, "put_failed");
     }
 
     @Override
@@ -42,7 +42,7 @@ public class ResponseManager implements IResponseManager {
     @Override
     public void buildVerifyResponse(boolean operationSucceed, Long id) {
         if (operationSucceed) addOk(id);
-        else addInternalError(id);
+        else addInternalError(id, "verify_failed");
     }
 
     // {"id": 1, "status": "ok"}  -> put/delete bem-sucedidos
@@ -60,9 +60,9 @@ public class ResponseManager implements IResponseManager {
         writeLine("{\"id\": " + id + ", \"status\": \"not_found\"}");
     }
 
-    // {"id": 10, "status": "internal_error"}  -> put mal-sucedido
-    private void addInternalError(Long id) {
-        writeLine("{\"id\": " + id + ", \"status\": \"internal_error\"}");
+    // {"id": 10, "status": "internal_error", "message": "..."}  -> falha explícita (contrato do guia)
+    private void addInternalError(Long id, String message) {
+        writeLine("{\"id\": " + id + ", \"status\": \"internal_error\", \"message\": " + toJsonString(message) + "}");
     }
 
     // {"id": 4, "status": "ok", "records": [{"key": 91, "value": "abc"}]}  -> scan
