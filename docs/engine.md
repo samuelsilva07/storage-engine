@@ -2,7 +2,7 @@
 
 ## Estrutura de Dados II - 2026.2
 
-# Integrantes
+### Integrantes
 
 - Murilo Caetano
 - Pedro Poiares
