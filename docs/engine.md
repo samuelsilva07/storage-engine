@@ -10,6 +10,14 @@
 - Desenvolver uma verificação básica de integridade
 - Promover uma recuperação básica após interrupção abrupta
 
+### Prioridades de projeto
+
+As decisões da engine seguem estas prioridades, e várias escolhas descritas neste documento são consequência delas:
+
+- **Integridade e durabilidade acima de desempenho.** Por isso cada gravação é forçada ao disco (`fsync`) e cada registro tem checksum, mesmo com o custo na vazão.
+- **Falhar de forma explícita, nunca silenciosa.** Por isso um arquivo com a cauda corrompida não é aberto sem que isso seja pedido, e uma corrupção encontrada em um GET ou VERIFY vira erro, não um valor errado.
+- **Nunca apagar dados sem confirmação direta do usuário.** Por isso o truncamento da parte corrompida só acontece no modo de truncamento, ativado de forma explícita.
+
 ### Visão geral da execução
 
 A engine lê um arquivo JSON Lines com operações, executa uma operação por linha, na ordem em que aparecem, e escreve uma resposta para cada uma em outro arquivo JSON Lines.
@@ -68,7 +76,7 @@ Com o tempo, o arquivo acumula registros inativos. Depois de um PUT ou DELETE, o
 2. Substitui `engineRecords.dat` por `dataTemp.dat` de forma atômica
 3. Marca a tabela de endereços da RAM como desatualizada, já que os registros mudaram de posição
 
-Na próxima operação, o MapManager percebe que a tabela está desatualizada e a reconstrói a partir do disco. Se a compactação falhar, a operação que a disparou continua válida, e apenas um aviso é exibido.
+Na próxima operação, o MapManager percebe que a tabela está desatualizada e a reconstrói a partir do disco. A compactação é apenas uma limpeza: se ela falhar, a operação que a disparou continua válida e apenas um aviso é exibido. Um caso típico de falha é encontrar um registro ativo com checksum inválido, situação em que a compactação é abortada e o arquivo original é mantido intacto. Enquanto essa corrupção existir, cada PUT ou DELETE tenta compactar de novo e o arquivo cresce sem limite (ver "Garantias e limitações").
 
 ### Utilização da memória RAM
 
@@ -86,6 +94,19 @@ Ao iniciar, a engine executa os passos abaixo:
    - no modo de truncamento (`new DiskManager(pasta, true)`), a parte corrompida é removida e a engine continua a partir do último registro válido.
 3. O DiskManager monta a tabela de chaves e endereços apenas com os registros **ativos**. Se encontrar duas versões ativas da mesma chave (o que acontece quando a engine é interrompida entre gravar a nova versão e desativar a antiga), mantém a mais recente, que é a que aparece por último no arquivo, e marca a anterior como inativa.
 4. O MapManager recebe essa tabela e a mantém na RAM.
+
+#### Cenários de falha
+
+| Cenário | Resultado |
+|---|---|
+| Interrupção no meio de um PUT (registro incompleto no fim do arquivo) | A abertura falha e informa o byte do problema. No modo de truncamento, a cauda é removida e os registros anteriores permanecem. |
+| Interrupção entre gravar o registro novo e desativar o antigo | A chave fica com duas versões ativas. O reparo na abertura mantém a mais recente. |
+| Interrupção durante a compactação | O arquivo original está intacto, pois a compactação trabalha em um temporário. O `dataTemp.dat` pode sobrar e é zerado na próxima compactação. |
+| Byte da chave ou do valor corrompido | O checksum detecta: o GET lança exceção e o VERIFY responde `verify_failed`. |
+| Marcador, tamanho ou status inválido em um cabeçalho | A varredura para nesse ponto. A abertura falha ou, no modo de truncamento, tudo a partir dali é descartado, inclusive registros bons que vêm depois. |
+| PUT ou DELETE já respondido com `ok` | Sobrevive a uma queda de energia, pois houve `fsync` antes da resposta. |
+
+Erros em que o cabeçalho continua utilizável não são tratados pela recuperação. Quem os detecta é o checksum.
 
 ### Protocolo de entrada e saída
 
@@ -119,7 +140,7 @@ As respostas possíveis são:
 2. A `StorageEngine` pergunta ao MapManager se a chave já existe (`containsAddress`). Se existir, obtém o endereço da versão atual (`getAddress`); se não existir, o endereço antigo é `null`.
 3. A `StorageEngine` cria o `Record` com a chave e o valor. O tamanho do valor é calculado em bytes.
 4. O DiskManager grava o novo registro no fim do arquivo, com status ativo e checksum, e força a gravação no disco (`fsync`).
-5. Se havia um endereço antigo, o DiskManager marca a versão antiga como inativa. Assim, um PUT para uma chave existente substitui o valor anterior.
+5. Se havia um endereço antigo, o DiskManager marca a versão antiga como inativa. Assim, um PUT para uma chave existente substitui o valor anterior. Como o registro novo já está no disco antes desse passo, nunca existe um instante sem uma versão válida da chave. Essa invalidação não recebe `fsync` próprio, para evitar mais um `fsync` por operação. Se a engine for interrompida antes dela, a chave fica com duas versões ativas, o que é reparado na inicialização (passo 3 da recuperação).
 6. O DiskManager verifica se é preciso compactar o arquivo e retorna o endereço do novo registro.
 7. O MapManager associa a chave ao novo endereço (`putAddress`).
 8. O `ResponseManager` adiciona a resposta: `ok` se a gravação deu certo, ou `internal_error` (`put_failed`) se houve erro ao acessar o disco.
@@ -151,6 +172,28 @@ A operação VERIFY confere a integridade de todo o arquivo de registros.
 2. A `StorageEngine` obtém do MapManager a lista de endereços (`getAddressList`) e chama a verificação do DiskManager.
 3. O DiskManager percorre o arquivo inteiro e, para cada registro ativo, recalcula o checksum e o compara com o gravado no cabeçalho. Os endereços dos registros corrompidos são adicionados à lista. Ele também confere se não há bytes inválidos no fim do arquivo.
 4. O `ResponseManager` adiciona a resposta: `ok` se nenhum registro está corrompido, ou `internal_error` (`verify_failed`) caso contrário.
+
+### Garantias e limitações
+
+#### Garantias
+
+- **Durabilidade.** Quando a engine responde `ok` para um PUT ou DELETE, a alteração já foi forçada ao disco e sobrevive a uma queda de energia.
+- **Ordem das escritas.** Em um PUT, o registro novo é gravado e sincronizado antes de o antigo ser desativado. Os dados antigos só deixam de valer depois que os novos estão estáveis em disco.
+- **Nenhum dado removido sem pedido explícito.** O truncamento da cauda corrompida só ocorre no modo de truncamento.
+- **Compactação segura.** O arquivo original só é substituído, de forma atômica, depois que o temporário está completo e sincronizado.
+
+#### Limitações conhecidas
+
+- **Sem ressincronização.** Um cabeçalho corrompido no meio do arquivo faz a varredura parar ali. No modo de truncamento, tudo o que vem depois dele é perdido.
+- **Status fora do checksum.** O status muda durante a operação normal (ao desativar um registro), por isso não entra no cálculo do checksum. Uma corrupção que troque o status por outro valor válido não é detectada: um registro ativo pode virar inativo (perda silenciosa) ou um inativo pode voltar a ficar ativo.
+- **Compactação travada por corrupção.** Enquanto houver um registro ativo corrompido, a compactação falha a cada tentativa e o arquivo cresce sem limite.
+- **Avisos apenas no console.** Falhas de compactação e truncamentos são reportados por mensagem no console, sem um sinal que a engine possa tratar por código.
+- **Sem controle de concorrência.** A engine é de uso single-thread e não usa trava de arquivo. Duas instâncias abrindo a mesma pasta corrompem os dados.
+- **Desempenho limitado pela durabilidade.** Há um `fsync` por operação e não há escrita em lote, o que limita a vazão. É uma consequência direta da prioridade dada à durabilidade.
+
+#### Fora do escopo
+
+Foram descartados por estarem além do escopo do projeto: log de escrita antecipada (*write-ahead log*), ressincronização após corrupção, extração de seções corrompidas para um arquivo separado e recuperação de registros dentro da cauda truncada.
 
 ### Classes utilizadas
 
