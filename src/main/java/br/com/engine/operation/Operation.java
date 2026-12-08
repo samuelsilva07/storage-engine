@@ -22,6 +22,21 @@ public record Operation (
         return JSON_PARSER.fromJson(operationJson, MAP_TYPE);
     }
 
+    private static boolean checkOperationData(Long id, String type, Long key, String value) {
+        try {
+            return id != null
+                    && (type != null || type.isBlank())
+                    && switch (type) {
+                        case "put" -> key != null && value != null;
+                        case "get", "delete" -> key != null;
+                        case "verify" -> true;
+                        default -> false;
+                    };
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
     public static Operation getFromJson(String operationJson) {
         Map<String, Object> operationMap = buildOperationMap(operationJson);
 
@@ -33,6 +48,7 @@ public record Operation (
         String value = (op.equals("put"))
                 ? operationMap.get("value").toString()
                 : null; // Operações de get/delete
-        return new Operation(id, op, key, value);
+        if (checkOperationData(id, op, key, value)) return new Operation(id, op, key, value);
+        throw new IllegalArgumentException("operação apresenta dados inválidos");
     }
 }
