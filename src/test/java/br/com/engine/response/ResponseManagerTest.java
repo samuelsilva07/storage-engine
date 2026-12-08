@@ -3,10 +3,7 @@ package br.com.engine.response;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Comparator;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.stream.Stream;
 
 /**
@@ -30,7 +27,7 @@ public class ResponseManagerTest {
     }
 
     static void assertEquals(Object expected, Object actual, String message) {
-        if (expected == null ? actual != null : !expected.equals(actual)) {
+        if (!Objects.equals(expected, actual)) {
             throw new AssertionError(message + " -> esperado: " + expected + ", obtido: " + actual);
         }
     }
