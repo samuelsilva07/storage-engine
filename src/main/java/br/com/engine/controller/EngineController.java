@@ -9,6 +9,7 @@ import br.com.engine.response.IResponseManager;
 import br.com.engine.response.ResponseManager;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -31,6 +32,8 @@ public class EngineController implements IEngineController {
             operationSucceed = false;
             Operation operation = logManager.addOperation(fileOperation);
             execute(operation);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Falha ao registrar operação", e);
         } catch (IllegalArgumentException e) {
             System.out.println("ERRO: " + e.getMessage());
             operationSucceed = false;

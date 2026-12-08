@@ -1,13 +1,15 @@
 package br.com.engine.log;
 
 import br.com.engine.operation.Operation;
-import com.google.gson.JsonParseException;
-import com.google.gson.JsonSyntaxException;
 
-import java.io.*;
+import java.io.BufferedReader;
+import java.io.FileReader;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.*;
-import java.util.stream.Stream;
 
 public class LogManager implements ILogManager {
     private String logFileName;
@@ -18,28 +20,28 @@ public class LogManager implements ILogManager {
     }
 
     private boolean inputIsValid(String operationJson) {
-        return (operationJson != null && !operationJson.isBlank() && !operationJson.isEmpty());
+        return operationJson != null && !operationJson.isBlank();
     }
 
     @Override
-    public Operation addOperation(String operationJson) throws IllegalArgumentException {
-        if (!inputIsValid(operationJson)) throw new IllegalArgumentException("operação não pode ser nula");
-        operationCount++;
-        try (BufferedWriter writer = new BufferedWriter(
-                new FileWriter(this.logFileName, true)
-        )) {
-            writer.write(operationJson.trim());
-            writer.newLine();
-            return Operation.getFromJson(operationJson);
-        } catch (IOException e) {
-            System.out.println("ERRO: " + e.getMessage());
-            e.printStackTrace();
-        } catch (IllegalArgumentException i) {
-            System.out.println("ERRO: " + i.getMessage());
-        } catch (JsonParseException j) {
-            System.out.println("ERRO: " + j.getMessage());
+    public Operation addOperation(String operationJson) throws IOException {
+        if (!inputIsValid(operationJson)) {
+            throw new IllegalArgumentException("operação não possui formato válido");
         }
-        return null;
+
+        String normalizedJson = operationJson.trim();
+        Operation operation = Operation.getFromJson(normalizedJson);
+        try (var writer = Files.newBufferedWriter(
+                Path.of(logFileName),
+                StandardCharsets.UTF_8,
+                StandardOpenOption.CREATE,
+                StandardOpenOption.APPEND
+        )) {
+            writer.write(normalizedJson);
+            writer.newLine();
+        }
+        operationCount++;
+        return operation;
     }
 
     @Override
