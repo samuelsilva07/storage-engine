@@ -10,100 +10,186 @@
 - Desenvolver uma verificação básica de integridade
 - Promover uma recuperação básica após interrupção abrupta
 
-### Conteúdo do disco
+### Visão geral da execução
 
-#### Registro
+A engine lê um arquivo JSON Lines com operações, executa uma operação por linha, na ordem em que aparecem, e escreve uma resposta para cada uma em outro arquivo JSON Lines.
 
-Para garantir a flexibilidade do tamanho dos valores, a representação de cada registro deve conter:
+O caminho de uma execução completa é:
 
-- Status do registro **(ATIVO/INATIVO)**
-- Valor da chave do registro (uint64 - long com alguns métodos em Java)
-- Tamanho do valor do registro, em bytes **(indica quantos bytes serão lidos em seguida, garantindo o tamanho variável dos valores do registro)**
-- Valor do registro
+```
+run.sh → Main → App → EngineController ─┬→ LogManager       (histórico)
+                                        ├→ StorageEngine ─┬→ MapManager   (RAM)
+                                        │                 └→ DiskManager  (disco)
+                                        └→ ResponseManager  (respostas)
+```
 
-Esta representação auxilia na leitura após interrupções, pois apenas os registros com status ATIVOS serão considerados na construção da estrutura da RAM, diminuindo a quantidade de operações na sua reconstrução em eventuais erros na engine.
+- **run.sh**: adapta a engine ao formato de execução da disciplina (`--data-dir`, `--input`, `--output`). Compila o projeto, aponta a pasta `data/` para o `--data-dir`, executa a engine com o arquivo de entrada e copia o arquivo de respostas para o `--output`.
+- **Main / App**: ponto de entrada. O `App` pede o caminho do arquivo `.jsonl` de operações, valida se ele existe e pode ser lido, e envia cada linha do arquivo para o `EngineController`.
+- **EngineController**: recebe cada linha, registra a operação no histórico (`LogManager`), chama a operação correspondente na `StorageEngine` e gera a resposta (`ResponseManager`).
+- **StorageEngine**: executa as operações propriamente ditas, consultando a tabela de endereços na RAM (`MapManager`) e o arquivo de registros em disco (`DiskManager`).
 
-#### Histórico das operações
+Exemplo de uso:
 
-Para manter a persistência do disco, deve-se gerar dois arquivos: **armazenar as operações realizadas pela engine em ordem cronológica, com os dados do registro envolvido**. Deste modo, em casos de interrupção inesperada, o processo de reinicialização apenas precisará ler o arquivo para restaurar o estado atual na estrutura auxiliar na memória RAM, através da leitura das operações necessárias.
+```
+./run.sh --data-dir /data --input /input/workload.jsonl --output /output/results.jsonl
+```
 
-A cada operação realizada, ela deve ser registrada no final do arquivo em disco, para manter os registros das operações válidos e formando uma linha do tempo da engine. Dessa forma, a reconstrução da estrutura na RAM será feita com fidelidade ao histórico relacionado às requisições realizadas.
+### Arquivos em disco
 
-Como resultado, a modelagem das operações + registros no disco deve ser baseada na estrutura abaixo: 
+Todos os arquivos da engine ficam na pasta `data/`:
 
-- Valor da operação **(implementar enum - PUT/GET/DELETE - associando cada uma a um valor inteiro, que será armazenado no disco)**
-- Valor da chave do registro (uint64 - long com alguns métodos em Java)
-- Tamanho do valor do registro, em bytes **(indica quantos bytes serão lidos em seguida, garantindo o tamanho variável dos valores do registro)**
-- Valor do registro
+| Arquivo | Responsável | Conteúdo |
+|---|---|---|
+| `engineRecords.dat` | DiskManager | Registros (chave e valor) em formato binário. É a fonte da verdade da engine. |
+| `engineLog.jsonl` | LogManager | Histórico de todas as operações recebidas, em ordem cronológica, uma por linha. |
+| `engineResponse.jsonl` | ResponseManager | Respostas da execução atual, uma por operação. É recriado a cada execução. |
+| `dataTemp.dat` | DiskManager | Arquivo temporário usado apenas durante a compactação. |
+
+#### Formato de um registro
+
+Cada registro é gravado no fim do arquivo `engineRecords.dat`, com um cabeçalho de tamanho fixo (21 bytes) seguido do valor:
+
+| Campo | Tamanho | Descrição |
+|---|---|---|
+| Marcador de sincronização | 4 bytes | Sequência fixa `RECD`, que identifica o início de um registro |
+| Status | 1 byte | `1` = ativo, `0` = inativo (removido ou substituído) |
+| Chave | 8 bytes | Chave do registro (uint64) |
+| Tamanho do valor | 4 bytes | Quantidade de bytes do valor, o que permite valores de tamanho variável |
+| Checksum | 4 bytes | CRC32C calculado sobre a chave, o tamanho e o valor, usado para detectar corrupção |
+| Valor | variável | Valor do registro, em UTF-8 (até 64 MiB) |
+
+Um registro nunca é sobrescrito: uma nova versão é sempre adicionada no fim do arquivo, e a versão antiga apenas tem o seu status alterado para inativo. Isso mantém as escritas sequenciais e evita que um crash no meio de uma escrita danifique registros que já existiam.
+
+#### Compactação
+
+Com o tempo, o arquivo acumula registros inativos. Depois de um PUT ou DELETE, o DiskManager verifica se **25% ou mais** do arquivo é composto por registros inativos **e** se o arquivo tem mais de **4 MiB**. Se sim, ele compacta o arquivo:
+
+1. Copia apenas os registros ativos (com checksum válido) para `dataTemp.dat`
+2. Substitui `engineRecords.dat` por `dataTemp.dat` de forma atômica
+3. Marca a tabela de endereços da RAM como desatualizada, já que os registros mudaram de posição
+
+Na próxima operação, o MapManager percebe que a tabela está desatualizada e a reconstrói a partir do disco. Se a compactação falhar, a operação que a disparou continua válida, e apenas um aviso é exibido.
 
 ### Utilização da memória RAM
 
-Esta estrutura será utilizada somente como um recurso temporário, para representar os endereços dos registros manipulados pela engine no momento da execução. Conforme as operações são realizadas, ela será utilizada para localizar os dados do disco em tempo constante. 
+O MapManager mantém em memória uma tabela hash com o par **chave → endereço do registro no arquivo**. Com ela, a engine localiza um registro no disco em tempo constante, sem precisar percorrer o arquivo.
 
-Desta forma, a modelagem da memória principal deve utilizar uma tabela hash, contendo a chave e o endereço do registro no arquivo - assim, utilizamos o valor da chave para obter a posição dos registros de forma imediata, facilitando o seu acesso no disco. Em caso de encerramento da engine ou da ocorrência de algum problema, a ordem das operações em disco indica o estado atual da engine. Na reinicialização, devemos reconstruir a estrutura da RAM por meio da leitura do arquivo, e adicionando os endereços de cada registro na tabela.  
+A tabela é apenas um índice temporário: ela nunca é salva em disco. Sempre que a engine é iniciada, ou depois de uma compactação, a tabela é reconstruída a partir dos registros ativos do arquivo de dados.
 
-### Classes utilizadas
+### Inicialização e recuperação após interrupção
 
-#### Storage Engine
+Ao iniciar, a engine executa os passos abaixo:
 
-Representa a fachada da engine, contendo as operações fornecidas por ela, em comunicação com o disco. 
+1. O DiskManager percorre o arquivo `engineRecords.dat` desde o início, lendo um cabeçalho por vez. Um cabeçalho só é aceito se tiver o marcador `RECD`, um status válido e um tamanho de valor que caiba no arquivo.
+2. Se sobrarem bytes no fim do arquivo que não formam um registro válido (por exemplo, um registro gravado pela metade porque a engine foi interrompida durante a escrita), o arquivo é considerado com a **cauda corrompida**:
+   - no modo padrão, a engine se recusa a abrir o arquivo e informa a partir de qual byte está o problema;
+   - no modo de truncamento (`new DiskManager(pasta, true)`), a parte corrompida é removida e a engine continua a partir do último registro válido.
+3. O DiskManager monta a tabela de chaves e endereços apenas com os registros **ativos**. Se encontrar duas versões ativas da mesma chave (o que acontece quando a engine é interrompida entre gravar a nova versão e desativar a antiga), mantém a mais recente, que é a que aparece por último no arquivo, e marca a anterior como inativa.
+4. O MapManager recebe essa tabela e a mantém na RAM.
 
-#### DiskManager
+### Protocolo de entrada e saída
 
-Tem o papel de controlar o estado dos registros no disco, manipulando o arquivo de forma direta e realizando as operações propriamente ditas.
+Cada linha do arquivo de entrada é uma operação em JSON, com um `id` único que é repetido na resposta:
 
-#### LogManager
+```
+{"id": 1, "op": "put", "key": 91, "value": "abc"}
+{"id": 2, "op": "get", "key": 91}
+{"id": 3, "op": "delete", "key": 91}
+{"id": 4, "op": "verify"}
+```
 
-Responsável por manter o histórico das operações da engine no disco, para manter a integridade do progresso da engine
+As respostas possíveis são:
 
-#### MapManager
+| Status | Quando acontece |
+|---|---|
+| `ok` | A operação foi concluída. No GET, a resposta também traz o `value`. |
+| `not_found` | GET ou DELETE de uma chave que não existe na engine. |
+| `internal_error` | Falha ao gravar um PUT (`put_failed`) ou corrupção encontrada no VERIFY (`verify_failed`). A resposta traz o motivo em `message`. |
 
-Contém a tabela hash da engine, utilizada para obter os endereços dos registros através das suas chaves
-
-#### Record
-
-Classe que contém os dados do registro, como status, chave, tamanho do valor e o valor armazenado
-
-#### Operation
-
-Armazena uma operação realizada pela engine, e é essencial para guardar o histórico do trabalho realizado.
-
-### Inicialização da engine
-
-- 1: DiskManager acessa os registros em disco e retorna uma tabela hash, contendo apenas as chaves e endereços dos registros ativos
-- 2: MapManager recebe a nova tabela para armazená-la na RAM
+```
+{"id": 1, "status": "ok"}
+{"id": 2, "status": "ok", "value": "abc"}
+{"id": 10, "status": "not_found"}
+{"id": 11, "status": "internal_error", "message": "verify_failed"}
+```
 
 ### Operação PUT
 
-- 1: Engine recebe uma operação do arquivo JSON Lines
-- 2: LogManager adiciona-a no histórico de operações e retorna um objeto, com o id, tipo da operação, chave do registro e o valor armazenado
-- 3: MapManager verifica se a chave já possui um endereço associado a ela
-  - caso um endereço já exista, a função retorna-o para a engine
-- 4: DiskManager recebe o registro que será adicionado e insere-o no fim do disco, armazenando o seu status (`ACTIVE`), a sua chave, o tamanho do seu valor e o seu valor correspondente, e retorna o endereço do registro no arquivo
-  - obs: caso exista um arquivo com a mesma chave, o seu valor no disco deve ser substituído pelo novo valor
-- 5: MapManager recebe a chave e o endereço do registro, para adicioná-los na tabela hash 
-- 6: StorageEngine cria uma resposta em JSON Lines, contendo o id e o status da operação (`ok`), e adiciona-a ao arquivo de resposta
+1. O `EngineController` recebe a linha da operação, e o `LogManager` a adiciona ao fim do histórico (`engineLog.jsonl`) e a converte em um objeto `Operation`, com o id, o tipo, a chave e o valor.
+2. A `StorageEngine` pergunta ao MapManager se a chave já existe (`containsAddress`). Se existir, obtém o endereço da versão atual (`getAddress`); se não existir, o endereço antigo é `null`.
+3. A `StorageEngine` cria o `Record` com a chave e o valor. O tamanho do valor é calculado em bytes.
+4. O DiskManager grava o novo registro no fim do arquivo, com status ativo e checksum, e força a gravação no disco (`fsync`).
+5. Se havia um endereço antigo, o DiskManager marca a versão antiga como inativa. Assim, um PUT para uma chave existente substitui o valor anterior.
+6. O DiskManager verifica se é preciso compactar o arquivo e retorna o endereço do novo registro.
+7. O MapManager associa a chave ao novo endereço (`putAddress`).
+8. O `ResponseManager` adiciona a resposta: `ok` se a gravação deu certo, ou `internal_error` (`put_failed`) se houve erro ao acessar o disco.
 
 ### Operação GET
 
-- 1: Engine recebe uma operação do arquivo JSON Lines
-- 2: LogManager adiciona-a no histórico de operações e retorna um objeto, com o id, tipo da operação e chave do registro
-- 3: MapManager recebe a chave informada e retorna o endereço do registro, através da tabela hash na RAM
-  - caso não exista nenhum endereço associado a essa chave, uma exceção é lançada - indicando que o endereço é inválido 
-- 4: DiskManager acessa o endereço do registro e retorna o seu valor, em String
-  - caso o endereço não aponte para um registro, uma exceção é lançada - indicando que o registro não existe
-- 5: StorageEngine retorna uma resposta em JSON Lines, contendo o id, status da operação (`ok`) e o valor requisitado, e adiciona-a ao arquivo de resposta 
-  - obs: caso a chave não seja encontrada, o status da operação deve receber `not_found`, e nenhum valor deve ser retornado
+1. O `EngineController` recebe a linha da operação, e o `LogManager` a registra no histórico e a converte em um objeto `Operation`.
+2. A `StorageEngine` pede ao MapManager o endereço da chave (`getAddress`).
+   - Se a chave não existir, o MapManager lança `AddressNotFoundException`.
+3. O DiskManager lê o cabeçalho no endereço, confere se o registro está ativo, lê o valor e confere o checksum.
+   - Se o registro não estiver ativo, o valor retornado é `null`.
+   - Se o checksum não bater, o registro está corrompido, e o DiskManager lança uma exceção.
+4. O `ResponseManager` adiciona a resposta: `ok` com o `value` encontrado, ou `not_found` se a chave não existe ou o registro não pôde ser lido.
 
 ### Operação DELETE
 
-- 1: Engine recebe uma operação do arquivo JSON Lines e converte-a para um objeto JSON
-- 2: LogManager adiciona-a no histórico de operações e retorna um objeto, com o id, tipo da operação e chave do registro
-- 3: MapManager recebe a chave informada e retorna o endereço do registro, através da tabela hash na RAM
-  - caso não exista nenhum endereço associado a essa chave, uma exceção é lançada - indicando que o endereço é inválido
-- 4: DiskManager acessa o endereço do registro e altera o seu status para INACTIVE
-  - caso o endereço não aponte para um registro, uma exceção é lançada - indicando que o registro não existe
-- 5: MapManager retira a chave informada da tabela hash
-- 6: StorageEngine retorna uma resposta em JSON Lines, contendo o id e o status da operação ("ok")
-  - obs: caso a chave não seja encontrada, o status da operação deve receber `not_found`
+1. O `EngineController` recebe a linha da operação, e o `LogManager` a registra no histórico e a converte em um objeto `Operation`.
+2. A `StorageEngine` pede ao MapManager o endereço da chave (`getAddress`).
+   - Se a chave não existir, o MapManager lança `AddressNotFoundException`.
+3. O DiskManager altera o status do registro para inativo, o que muda apenas 1 byte, força a gravação no disco e verifica se é preciso compactar o arquivo.
+4. O MapManager remove a chave da tabela (`removeAddress`).
+5. O `ResponseManager` adiciona a resposta: `ok` se o registro foi removido, ou `not_found` se a chave não existe.
 
+### Operação VERIFY
+
+A operação VERIFY confere a integridade de todo o arquivo de registros.
+
+1. O `EngineController` recebe a linha da operação, e o `LogManager` a registra no histórico. Essa operação não possui chave.
+2. A `StorageEngine` obtém do MapManager a lista de endereços (`getAddressList`) e chama a verificação do DiskManager.
+3. O DiskManager percorre o arquivo inteiro e, para cada registro ativo, recalcula o checksum e o compara com o gravado no cabeçalho. Os endereços dos registros corrompidos são adicionados à lista. Ele também confere se não há bytes inválidos no fim do arquivo.
+4. O `ResponseManager` adiciona a resposta: `ok` se nenhum registro está corrompido, ou `internal_error` (`verify_failed`) caso contrário.
+
+### Classes utilizadas
+
+#### App / Main
+
+Ponto de entrada do programa. Lê o caminho do arquivo de operações, valida o arquivo e envia cada linha para o `EngineController`.
+
+#### EngineController
+
+Coordena a execução de cada operação: registra no histórico, identifica o tipo da operação, chama o método correspondente da `StorageEngine` e gera a resposta com o `ResponseManager`.
+
+#### StorageEngine
+
+Executa as operações PUT, GET, DELETE e VERIFY, combinando a tabela de endereços da RAM (`MapManager`) com o acesso ao disco (`DiskManager`). Retorna para o `EngineController` se cada operação foi bem-sucedida.
+
+#### DiskManager
+
+Controla o arquivo de registros diretamente: grava novos registros no fim do arquivo, lê valores, marca registros como inativos, valida checksums, compacta o arquivo e recupera o estado na inicialização.
+
+#### MapManager
+
+Mantém na RAM a tabela hash de chaves e endereços. É montada a partir do DiskManager na inicialização e recarregada automaticamente sempre que o DiskManager compacta o arquivo. Lança `AddressNotFoundException` quando a chave consultada não existe.
+
+#### LogManager
+
+Mantém o histórico das operações recebidas em `engineLog.jsonl`, em ordem cronológica, e converte cada linha de operação em um objeto `Operation`.
+
+#### ResponseManager
+
+Escreve as respostas da engine em `engineResponse.jsonl`, uma linha por operação, no formato JSON Lines. Trata caracteres especiais do valor (aspas, barras e quebras de linha) para manter cada linha um JSON válido.
+
+#### Record
+
+Representa um registro: status, chave, tamanho do valor em bytes e valor.
+
+#### Operation
+
+Representa uma operação lida do arquivo de entrada: id, tipo (`put`, `get`, `delete` ou `verify`), chave e valor.
+
+#### AddressNotFoundException / RecordNotFoundException
+
+Exceções que indicam, respectivamente, que uma chave não possui endereço na tabela da RAM e que um endereço não aponta para um registro válido.
