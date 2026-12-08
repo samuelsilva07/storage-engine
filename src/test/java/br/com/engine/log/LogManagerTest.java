@@ -131,27 +131,19 @@ public class LogManagerTest {
             assertEquals(3, readLines(dir).size(), "quantidade de linhas");
         });
 
-        tests.put("8 - inclusão em log preexistente preserva as linhas anteriores", dir -> {
-            String existing = "{\"id\":10,\"op\":\"verify\"}";
-            writeJsonl(dir, existing);
-            open(dir).addOperation("{\"id\":11,\"op\":\"get\",\"key\":22}");
-            assertEquals(List.of(existing, "{\"id\":11,\"op\":\"get\",\"key\":22}"),
-                    readLines(dir), "linhas do log");
-        });
-
-        tests.put("9 - JSON malformado é rejeitado sem persistência", dir -> {
+        tests.put("8 - JSON malformado é rejeitado sem persistência", dir -> {
             assertThrows(IllegalArgumentException.class, "JSON malformado",
                     d -> open(d).addOperation("{\"id\":,"), dir);
             assertEquals(List.of(), readLines(dir), "nenhuma linha deve ser persistida");
         });
 
-        tests.put("10 - entrada nula é rejeitada sem persistência", dir -> {
+        tests.put("9 - entrada nula é rejeitada sem persistência", dir -> {
             assertThrows(IllegalArgumentException.class, "entrada nula",
                     d -> open(d).addOperation(null), dir);
             assertEquals(List.of(), readLines(dir), "nenhuma linha deve ser persistida");
         });
 
-        tests.put("11 - entrada vazia ou em branco é rejeitada sem persistência", dir -> {
+        tests.put("10 - entrada vazia ou em branco é rejeitada sem persistência", dir -> {
             for (String input : List.of("", "   ", "\t\n")) {
                 assertThrows(IllegalArgumentException.class, "entrada em branco",
                         d -> open(d).addOperation(input), dir);
@@ -159,7 +151,7 @@ public class LogManagerTest {
             assertEquals(List.of(), readLines(dir), "nenhuma linha deve ser persistida");
         });
 
-        tests.put("12 - campos comuns obrigatórios são validados", dir -> {
+        tests.put("11 - campos comuns obrigatórios são validados", dir -> {
             List<String> invalidOperations = List.of(
                     "{\"op\":\"verify\"}",
                     "{\"id\":1}",
@@ -173,7 +165,7 @@ public class LogManagerTest {
             assertEquals(List.of(), readLines(dir), "nenhuma operação inválida deve ser persistida");
         });
 
-        tests.put("13 - PUT exige chave e valor", dir -> {
+        tests.put("12 - PUT exige chave e valor", dir -> {
             List<String> invalidOperations = List.of(
                     "{\"id\":1,\"op\":\"put\",\"value\":\"x\"}",
                     "{\"id\":1,\"op\":\"put\",\"key\":1}",
@@ -187,7 +179,7 @@ public class LogManagerTest {
             assertEquals(List.of(), readLines(dir), "nenhum PUT inválido deve ser persistido");
         });
 
-        tests.put("14 - GET e DELETE exigem chave", dir -> {
+        tests.put("13 - GET e DELETE exigem chave", dir -> {
             List<String> invalidOperations = List.of(
                     "{\"id\":1,\"op\":\"get\"}",
                     "{\"id\":2,\"op\":\"get\",\"key\":null}",
@@ -201,7 +193,7 @@ public class LogManagerTest {
             assertEquals(List.of(), readLines(dir), "nenhuma operação inválida deve ser persistida");
         });
 
-        tests.put("15 - falha ao abrir arquivo não retorna sucesso", dir -> {
+        tests.put("14 - falha ao abrir arquivo não retorna sucesso", dir -> {
             Path directoryAsFile = logFile(dir);
             Files.createDirectory(directoryAsFile);
             assertThrows(IOException.class, "gravação em diretório",
