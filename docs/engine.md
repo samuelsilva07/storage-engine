@@ -1,6 +1,12 @@
 # Adaptative Storage Engine
 
-## Etapa 1
+## Estrutura de Dados II - 2026.2
+
+# Integrantes
+
+- Murilo Caetano
+- Pedro Poiares
+- Samuel Pereira
 
 ### Objetivo
 
