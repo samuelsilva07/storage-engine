@@ -52,6 +52,10 @@ public record Operation (
         }
 
         Long id = readLong(operationMap.get("id"), "id");
+        if (id == null) {
+            throw new IllegalArgumentException("Campo 'id' não pode ser nulo");
+        }
+
         Object operationType = operationMap.get("op");
         if (!(operationType instanceof String op)) {
             throw new IllegalArgumentException("Campo 'op' deve ser uma string");
@@ -62,6 +66,10 @@ public record Operation (
         }
 
         Long key = op.equals("verify") ? null : readLong(operationMap.get("key"), "key");
+        if (!op.equals("verify") && key == null) {
+            throw new IllegalArgumentException("Campo 'key' não pode ser nulo para uma operação " + op);
+        }
+
         String value = null;
         if (op.equals("put")) {
             Object operationValue = operationMap.get("value");
