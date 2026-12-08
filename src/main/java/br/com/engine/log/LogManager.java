@@ -18,7 +18,7 @@ public class LogManager implements ILogManager {
     }
 
     private boolean inputIsValid(String operationJson) {
-        return (operationJson != null || !operationJson.isBlank() || !operationJson.isEmpty());
+        return (operationJson != null && !operationJson.isBlank() && !operationJson.isEmpty());
     }
 
     @Override
