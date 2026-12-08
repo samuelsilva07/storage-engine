@@ -10,7 +10,7 @@ import java.util.*;
 import java.util.stream.Stream;
 
 /**
- * Testes de addOperation e da validação de entrada usada por esse método.
+ * Testes de LogManager e da validação de entrada usada por esse método.
  * Rode o main() (IntelliJ: seta verde ao lado do main).
  * Cada teste usa um diretório temporário novo.
  */
