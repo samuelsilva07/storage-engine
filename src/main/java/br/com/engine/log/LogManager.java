@@ -1,14 +1,15 @@
 package br.com.engine.log;
 
 import br.com.engine.operation.Operation;
-import com.google.gson.Gson;
-import com.google.gson.reflect.TypeToken;
 
-import java.io.*;
-import java.lang.reflect.Type;
+import java.io.BufferedReader;
+import java.io.FileReader;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.*;
-import java.util.stream.Stream;
 
 public class LogManager implements ILogManager {
     private String logFileName;
@@ -18,21 +19,32 @@ public class LogManager implements ILogManager {
         this.logFileName = logFileName;
     }
 
-    public Operation addOperation(String operationJson) {
-        operationCount++;
-        try (BufferedWriter writer = new BufferedWriter(
-                new FileWriter(this.logFileName, true)
-        )) {
-            writer.write(operationJson.trim());
-            writer.newLine();
-        } catch (IOException e) {
-            System.out.println("ERRO: " + e.getMessage());
-            e.printStackTrace();
-        }
-        return Operation.getFromJson(operationJson);
+    private boolean inputIsValid(String operationJson) {
+        return operationJson != null && !operationJson.isBlank();
     }
 
-    // TODO: alterar com o objetivo de reconstruir o arquivo principal
+    @Override
+    public Operation addOperation(String operationJson) throws IOException {
+        if (!inputIsValid(operationJson)) {
+            throw new IllegalArgumentException("operação não possui formato válido");
+        }
+
+        String normalizedJson = operationJson.trim();
+        Operation operation = Operation.getFromJson(normalizedJson);
+        try (var writer = Files.newBufferedWriter(
+                Path.of(logFileName),
+                StandardCharsets.UTF_8,
+                StandardOpenOption.CREATE,
+                StandardOpenOption.APPEND
+        )) {
+            writer.write(normalizedJson);
+            writer.newLine();
+        }
+        operationCount++;
+        return operation;
+    }
+
+    @Override
     public Operation getOperation(Long id) {
         String operationJson = null;
         try (BufferedReader reader = new BufferedReader(
@@ -50,6 +62,7 @@ public class LogManager implements ILogManager {
         return Operation.getFromJson(operationJson);
     }
 
+    @Override
     public List<Operation> getOperation(Long id, Long lastId) {
         List<Operation> operations = null;
         try (BufferedReader reader = new BufferedReader(
@@ -57,7 +70,7 @@ public class LogManager implements ILogManager {
         )) {
             operations = reader.lines()
                     .skip(id - 1)
-                    .limit(lastId - id - 1)
+                    .limit(lastId - id)
                     .map(operation ->
                             Operation.getFromJson(operation))
                     .toList();
