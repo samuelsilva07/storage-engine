@@ -27,9 +27,14 @@ public class EngineController implements IEngineController {
 
     @Override
     public void runOperation(String fileOperation) {
-        operationSucceed = false;
-        Operation operation = logManager.addOperation(fileOperation);
-        execute(operation);
+        try {
+            operationSucceed = false;
+            Operation operation = logManager.addOperation(fileOperation);
+            execute(operation);
+        } catch (IllegalArgumentException e) {
+            System.out.println("ERRO: " + e.getMessage());
+            operationSucceed = false;
+        }
     }
 
     private void execute(Operation operation) {
