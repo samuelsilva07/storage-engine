@@ -1,11 +1,8 @@
 package br.com.engine.log;
 
 import br.com.engine.operation.Operation;
-import com.google.gson.Gson;
-import com.google.gson.reflect.TypeToken;
 
 import java.io.*;
-import java.lang.reflect.Type;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.stream.Stream;
@@ -18,21 +15,29 @@ public class LogManager implements ILogManager {
         this.logFileName = logFileName;
     }
 
-    public Operation addOperation(String operationJson) {
+    private boolean inputIsValid(String operationJson) {
+        return (operationJson != null || !operationJson.isBlank() || !operationJson.isEmpty());
+    }
+
+    @Override
+    public Operation addOperation(String operationJson) throws IllegalArgumentException {
+        if (!inputIsValid(operationJson)) throw new IllegalArgumentException("operação não pode ser nula");
         operationCount++;
         try (BufferedWriter writer = new BufferedWriter(
                 new FileWriter(this.logFileName, true)
         )) {
             writer.write(operationJson.trim());
             writer.newLine();
+            return Operation.getFromJson(operationJson);
         } catch (IOException e) {
             System.out.println("ERRO: " + e.getMessage());
             e.printStackTrace();
+        } catch (IllegalArgumentException i) {
+            System.out.println("ERRO: " + i.getMessage());
         }
-        return Operation.getFromJson(operationJson);
     }
 
-    // TODO: alterar com o objetivo de reconstruir o arquivo principal
+    @Override
     public Operation getOperation(Long id) {
         String operationJson = null;
         try (BufferedReader reader = new BufferedReader(
@@ -50,6 +55,7 @@ public class LogManager implements ILogManager {
         return Operation.getFromJson(operationJson);
     }
 
+    @Override
     public List<Operation> getOperation(Long id, Long lastId) {
         List<Operation> operations = null;
         try (BufferedReader reader = new BufferedReader(
@@ -57,7 +63,7 @@ public class LogManager implements ILogManager {
         )) {
             operations = reader.lines()
                     .skip(id - 1)
-                    .limit(lastId - id - 1)
+                    .limit(lastId - id)
                     .map(operation ->
                             Operation.getFromJson(operation))
                     .toList();
