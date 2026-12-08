@@ -61,9 +61,10 @@ public class MapManager implements IMapManager {
         this.addressMap = (addressMap != null) ? addressMap : new HashMap<>();
     }
 
+    // retorna lista vazia se não houver registros (engine vazia não é erro)
     @Override
     public List<Long> getAddressList() {
-        if (addressMap.isEmpty()) throw new AddressNotFoundException("nenhum endereço foi encontrado");
+        syncIfNeeded();
         return new ArrayList<>(addressMap.values());
     }
 
