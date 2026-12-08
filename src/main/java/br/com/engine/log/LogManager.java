@@ -1,6 +1,8 @@
 package br.com.engine.log;
 
 import br.com.engine.operation.Operation;
+import com.google.gson.JsonParseException;
+import com.google.gson.JsonSyntaxException;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -34,6 +36,8 @@ public class LogManager implements ILogManager {
             e.printStackTrace();
         } catch (IllegalArgumentException i) {
             System.out.println("ERRO: " + i.getMessage());
+        } catch (JsonParseException j) {
+            System.out.println("ERRO: " + j.getMessage());
         }
         return null;
     }
