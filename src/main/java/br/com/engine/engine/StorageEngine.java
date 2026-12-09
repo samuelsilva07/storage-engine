@@ -9,6 +9,7 @@ import br.com.engine.map.MapManager;
 import br.com.engine.record.Record;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 
 public class StorageEngine implements IStorageEngine {
@@ -84,14 +85,21 @@ public class StorageEngine implements IStorageEngine {
         int invalidAddressAmount = -1;
 
         try {
-            List<Long> addressList = mapManager.getAddressList();
-            invalidAddressAmount = diskManager.verify(addressList);;
+            List<Long> corrAddressList = new ArrayList<>();
+            invalidAddressAmount = diskManager.verify(corrAddressList);
+            operationSucceed = (invalidAddressAmount == 0);
+            if(invalidAddressAmount > 0) {
+                System.out.println("Endereços corrompidos:");
+                for(Long address : corrAddressList){
+                    System.out.println(address);
+                }
+            }
         } catch (IOException e) {
             System.out.println("ERRO: " + e.getMessage());   // TODO: adicionar mensagem descritiva
         } catch (AddressNotFoundException a) {
             System.out.println("ERRO: " + a.getMessage());
         } finally {
-            return (invalidAddressAmount == 0); // TODO: commit
+            return (invalidAddressAmount == 0);
         }
     }
 }
