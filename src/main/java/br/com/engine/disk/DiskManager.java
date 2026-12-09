@@ -150,18 +150,6 @@ public class DiskManager implements IDiskManager {
 		return true;
 	}
 
-	private boolean markAsInactive(Long address) throws IOException {
-		Header header = readHeader(address);
-		if(header == null || !header.isActive()) {
-			return false;
-		}
-		raf.seek(address + STATUS_OFFSET);
-		raf.writeByte(INACTIVE_STATUS);
-		inactiveBytes += header.totalSize();
-		activeBytes -= header.totalSize();
-		return true;
-	}
-
 	@Override
 	public Map<Long, Long> makeActiveRecords() throws IOException  {
 		Map<Long, Long> map = makeAndValidateAddressMap();
@@ -260,6 +248,18 @@ public class DiskManager implements IDiskManager {
 		//e o tamanho do arquivo for maior que um tamanho minimo
 		return inactiveBytes * 100  >= (activeBytes + inactiveBytes) * MAX_TOMBSTONE_PERCENT
 				&& activeBytes + inactiveBytes > COMPACTION_SIZE_THRESHOLD;
+	}
+
+	private boolean markAsInactive(Long address) throws IOException {
+		Header header = readHeader(address);
+		if(header == null || !header.isActive()) {
+			return false;
+		}
+		raf.seek(address + STATUS_OFFSET);
+		raf.writeByte(INACTIVE_STATUS);
+		inactiveBytes += header.totalSize();
+		activeBytes -= header.totalSize();
+		return true;
 	}
 
 	private Header readHeader(Long address) throws IOException{
