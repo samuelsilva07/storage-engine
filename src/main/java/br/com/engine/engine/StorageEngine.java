@@ -87,6 +87,7 @@ public class StorageEngine implements IStorageEngine {
         try {
             List<Long> corrAddressList = new ArrayList<>();
             invalidAddressAmount = diskManager.verify(corrAddressList);
+            operationSucceed = (invalidAddressAmount == 0);
             if(invalidAddressAmount > 0) {
                 System.out.println("Endereços corrompidos:");
                 for(Long address : corrAddressList){
@@ -98,7 +99,7 @@ public class StorageEngine implements IStorageEngine {
         } catch (AddressNotFoundException a) {
             System.out.println("ERRO: " + a.getMessage());
         } finally {
-            return (invalidAddressAmount == 0); // TODO: commit
+            return (invalidAddressAmount == 0);
         }
     }
 }
