@@ -3,6 +3,7 @@
 ## Estrutura de Dados II - 2026.2
 
 - [Github - storage-engine](https://github.com/samuelsilva07/storage-engine)
+- [YouTube - apresentação da engine](https://www.youtube.com/watch?v=xN9j3O7aG28)
 
 ### Integrantes
 
